@@ -81,6 +81,7 @@ Earnings and plan prices are never returned.
 | GET | `/stores?q=` | Synced stores with installs; `GET /stores/{id or domain}` for one |
 | GET | `/apps` | Apps (`id`, `partner_app_id`, `name`) |
 | GET | `/users` | Team members, for `assignee_id` |
+| POST | `/installs` | An app reports a merchant's contact details on install — see [Integrations](#integrations) |
 
 `app` accepts the app's name, its Partner app ID or its `id`. `shop_domain` accepts
 `cool-shop`, `cool-shop.myshopify.com` or a full store URL. `priority` is `low`,
@@ -124,6 +125,57 @@ Response (201 new ticket, 200 when added to an existing conversation):
   "created": true
 }
 ```
+
+## Integrations
+
+The Partner API has no merchant email or phone, so **each app reports them on install**. The dashboard
+saves them on the store (shown on the store page), sends them to Brevo, and fires `app.installed` to webhooks.
+
+**1. In each app**, after OAuth (`afterAuth` in `shopify.server.js` for the Remix/React Router template),
+with a key from **Settings → API keys** in `BRIX_DASHBOARD_KEY`:
+
+```js
+afterAuth: async ({ session, admin }) => {
+  const res = await admin.graphql(`{ shop {
+    name myshopifyDomain email contactEmail shopOwnerName
+    billingAddress { phone countryCodeV2 } plan { displayName } } }`);
+  const { data } = await res.json();
+  fetch("https://admin-partners.thebrix.io/api/installs", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.BRIX_DASHBOARD_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ app: "Cart Ninja", ...data.shop }), // app: its name or Partner app ID
+  }).catch(() => {}); // never block the install on this
+},
+```
+
+`POST /api/installs` takes that `shop` object as-is, or snake_case: `app`, `shop_domain` (required), `name`,
+`owner_name`, `email`, `contact_email`, `phone`, `country`, `shopify_plan`. `afterAuth` also runs on re-logins;
+those only refresh the contact. `install_event_sent` in the response says whether it counted as a new install.
+
+**2. Brevo:** set `BREVO_API_KEY` (and optionally `BREVO_LIST_ID`, a list every merchant joins) in `.env`, then
+**Settings → Brevo → Test connection** (creates the contact attributes) and pick a list per app. Contacts get
+`FIRSTNAME`, `LASTNAME`, `SMS` (when the phone can be put in +country form), `STORE_NAME`, `SHOP_DOMAIN`, `PHONE`,
+`COUNTRY`, `SHOPIFY_PLAN`, `CONTACT_EMAIL`, `APPS_INSTALLED`, `APPS_PAYING` and `LAST_APP_EVENT`, and are taken off
+an app's list when they uninstall it. **Send all stores to Brevo** pushes every store that already has an email.
+
+**3. Webhooks:** **Settings → Webhooks**, pick events. Each is a `POST` of
+`{"id", "event", "created_at", "data": {…}}` with headers `X-Brix-Event`, `X-Brix-Delivery` and
+`X-Brix-Signature: sha256=<HMAC-SHA256 of the raw body with the webhook's secret>`. Any non-2xx is retried after
+1, 5, 30, 120 and 360 minutes, then marked failed (**Retry now** under Recent deliveries). Events:
+`app.installed`, `app.uninstalled`, `app.subscribed`, `app.subscription_cancelled`, `ticket.created`,
+`ticket.message_received`, `ticket.replied`, `ticket.status_changed`, `setup.created`, `setup.assigned`,
+`setup.completed`, `feature.created`, `feature.status_changed`. Uninstall and plan events come from the hourly
+sync; events older than 3 days (a backfill) are not sent.
+
+Sending happens right after each request and every minute from cron (`outbound:send`).
+
+**4. App chats (Cart Ninja, Brix TryOn):** each app's in-app chat hands conversations the AI can't
+answer to the dashboard as `chatbot` tickets (with the transcript), and team replies here go back into
+that chat. In each app set `BRIX_DASHBOARD_KEY` (an API key from Settings → API keys),
+`BRIX_DASHBOARD_WEBHOOK_SECRET` and `BRIX_DASHBOARD_APP` (its name here). Then add one webhook per app
+with the events `ticket.replied` and `ticket.status_changed`:
+Cart Ninja `https://<cart-ninja-host>/api/brix-dashboard`, TryOn `https://<tryon-host>/webhooks/brix-dashboard`,
+and copy each webhook's secret into that app's `BRIX_DASHBOARD_WEBHOOK_SECRET`. Resolving the ticket closes the chat.
 
 ## Setup
 
@@ -170,6 +222,7 @@ Response (201 new ticket, 200 when added to an existing conversation):
 | `php artisan admin:create {email} [--role=team]` | Creates or resets a login (admin by default) |
 | `php artisan tickets:fetch-mail` | Reads the support inbox now (also runs every 5 minutes) |
 | `php artisan support:token` | Generates a `SUPPORT_API_TOKEN` for the chatbot |
+| `php artisan outbound:send` | Sends queued webhooks and Brevo updates now (also runs every minute) |
 
 ## Tests
 

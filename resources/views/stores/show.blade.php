@@ -8,6 +8,17 @@
                 <a href="https://{{ $shop->myshopify_domain }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ $shop->myshopify_domain }}</a>
                 · first seen {{ short_date($shop->first_seen_at) }}
             </p>
+            @if ($shop->contact_updated_at)
+                <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    @if ($shop->owner_name)<span class="font-medium">{{ $shop->owner_name }}</span>@endif
+                    @if ($shop->email)<a href="mailto:{{ $shop->email }}" class="hover:underline">{{ $shop->email }}</a>@endif
+                    @if ($shop->contact_email && $shop->contact_email !== $shop->email)<a href="mailto:{{ $shop->contact_email }}" class="text-ink-2 hover:underline" title="Store contact email">{{ $shop->contact_email }}</a>@endif
+                    @if ($shop->phone)<a href="tel:{{ preg_replace('/[^\d+]/', '', $shop->phone) }}" class="hover:underline">{{ $shop->phone }}</a>@endif
+                    @if ($shop->country)<span class="text-ink-2">{{ $shop->country }}</span>@endif
+                    @if ($shop->shopify_plan)<span class="text-ink-2">Shopify {{ $shop->shopify_plan }}</span>@endif
+                    <span class="text-xs text-muted">from the app, {{ $shop->contact_updated_at->diffForHumans() }}</span>
+                </p>
+            @endif
         </div>
         @can('admin')
             <div class="text-right">

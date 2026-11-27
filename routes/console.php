@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\OutboundDelivery;
 use App\Models\Transaction;
+use App\Services\Outbound\Outbound;
 use App\Models\User;
 use App\Services\Partner\PayoutPeriod;
 use App\Services\Support\InboxFetcher;
@@ -82,5 +84,17 @@ Artisan::command('support:token', function () {
     $this->info(Str::random(48));
 })->purpose('Generate a token for the chatbot ticket API');
 
+Artisan::command('outbound:send', function (Outbound $outbound) {
+    $tried = $outbound->sendDue(200);
+    $this->info("Tried {$tried} deliveries.");
+})->purpose('Send queued webhooks and Brevo updates, retrying failed ones');
+
+Artisan::command('outbound:prune {--days=30}', function () {
+    $deleted = OutboundDelivery::where('status', 'sent')->where('sent_at', '<', now()->subDays((int) $this->option('days')))->delete();
+    $this->info("Deleted {$deleted} old deliveries.");
+})->purpose('Delete sent webhook and Brevo deliveries older than --days');
+
+Schedule::command('outbound:send')->everyMinute()->withoutOverlapping(10);
+Schedule::command('outbound:prune')->daily();
 Schedule::command('partner:sync --trigger=schedule')->hourly()->withoutOverlapping(120);
 Schedule::command('tickets:fetch-mail')->everyFiveMinutes()->withoutOverlapping(10);

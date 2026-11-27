@@ -14,6 +14,13 @@ return [
     |
     */
 
+    // Merchant contacts from app installs are kept in Brevo. Leave the key empty to turn it off.
+    // BREVO_LIST_ID is a list every merchant joins; per-app lists are set in Settings.
+    'brevo' => [
+        'key' => env('BREVO_API_KEY'),
+        'list_id' => env('BREVO_LIST_ID'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

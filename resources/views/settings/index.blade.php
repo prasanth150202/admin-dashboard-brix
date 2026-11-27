@@ -131,6 +131,216 @@
         </div>
     </section>
 
+    <section id="webhooks" class="card mt-4 p-4">
+        <h2 class="font-semibold">Webhooks</h2>
+        <p class="mt-1 text-sm text-ink-2">
+            Send events to Zapier, Make, n8n, a CRM or your own server. Each one is a <code>POST</code> of JSON signed with the webhook's secret
+            (<code>X-Brix-Signature: sha256=…</code>, an HMAC-SHA256 of the body). Failed sends are retried for about 8 hours.
+        </p>
+
+        @php
+            $eventPicker = function (array $selected, string $prefix) use ($events) {
+                return view('settings._events', ['events' => $events, 'selected' => $selected, 'prefix' => $prefix]);
+            };
+        @endphp
+
+        <details class="mt-4 rounded-lg border border-line p-3" @if ($errors->hasAny(['url', 'events', 'name']) && ! old('webhook_id')) open @endif>
+            <summary class="cursor-pointer text-sm font-medium">Add a webhook</summary>
+            <form method="POST" action="{{ route('settings.webhooks.store') }}" class="mt-3 grid gap-3">
+                @csrf
+                <div class="flex flex-wrap gap-2">
+                    <input name="name" value="{{ old('webhook_id') ? '' : old('name') }}" placeholder="Name, e.g. Zapier new installs" maxlength="120" required class="field w-64" aria-label="Webhook name">
+                    <input name="url" type="url" value="{{ old('webhook_id') ? '' : old('url') }}" placeholder="https://hooks.zapier.com/…" required class="field min-w-0 flex-1" aria-label="Webhook URL">
+                </div>
+                @if (! old('webhook_id'))
+                    @error('name')<p class="text-sm" style="color: var(--critical)">{{ $message }}</p>@enderror
+                    @error('url')<p class="text-sm" style="color: var(--critical)">{{ $message }}</p>@enderror
+                    @error('events')<p class="text-sm" style="color: var(--critical)">{{ $message }}</p>@enderror
+                @endif
+                {{ $eventPicker(old('webhook_id') ? ['app.installed'] : old('events', ['app.installed']), 'new') }}
+                <div><button class="btn btn-primary">Add webhook</button></div>
+            </form>
+        </details>
+
+        <div class="mt-4 grid gap-3">
+            @forelse ($webhooks as $hook)
+                <div class="rounded-lg border border-line p-3" x-data="{ secret: false }">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 font-medium">
+                                <span class="h-2 w-2 rounded-full" style="background: {{ $hook->is_active ? 'var(--good)' : 'var(--muted)' }}"></span>
+                                {{ $hook->name }}
+                                @unless ($hook->is_active)<span class="text-xs font-normal text-muted">paused</span>@endunless
+                                @if ($hook->failed_count)<a href="#deliveries" class="text-xs font-normal" style="color: var(--critical)">{{ $hook->failed_count }} failed</a>@endif
+                            </div>
+                            <div class="mt-0.5 break-all text-sm text-ink-2">{{ $hook->url }}</div>
+                            <div class="mt-1 text-xs text-muted">
+                                {{ $hook->events === ['*'] ? 'All events' : implode(', ', $hook->events) }}
+                            </div>
+                            <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                                <span class="text-ink-2">Secret</span>
+                                <code class="num select-all break-all" x-show="secret" style="display: none">{{ $hook->secret }}</code>
+                                <code class="num text-muted" x-show="! secret">whsec_••••••••</code>
+                                <button type="button" class="text-ink-2 underline hover:text-ink" x-on:click="secret = ! secret" x-text="secret ? 'Hide' : 'Show'">Show</button>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <form method="POST" action="{{ route('settings.webhooks.test', $hook) }}">
+                                @csrf
+                                <button class="btn">Send test</button>
+                            </form>
+                            <form method="POST" action="{{ route('settings.webhooks.update', $hook) }}">
+                                @csrf @method('PATCH')
+                                <input type="hidden" name="is_active" value="{{ $hook->is_active ? 0 : 1 }}">
+                                <button class="btn">{{ $hook->is_active ? 'Pause' : 'Turn on' }}</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <details class="mt-3" @if (old('webhook_id') == $hook->id) open @endif>
+                        <summary class="cursor-pointer text-sm text-ink-2 hover:text-ink">Edit</summary>
+                        <form method="POST" action="{{ route('settings.webhooks.update', $hook) }}" class="mt-3 grid gap-3">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="webhook_id" value="{{ $hook->id }}">
+                            <div class="flex flex-wrap gap-2">
+                                <input name="name" value="{{ old('webhook_id') == $hook->id ? old('name') : $hook->name }}" maxlength="120" required class="field w-64" aria-label="Webhook name">
+                                <input name="url" type="url" value="{{ old('webhook_id') == $hook->id ? old('url') : $hook->url }}" required class="field min-w-0 flex-1" aria-label="Webhook URL">
+                            </div>
+                            @if (old('webhook_id') == $hook->id)
+                                @foreach (['name', 'url', 'events'] as $field)
+                                    @error($field)<p class="text-sm" style="color: var(--critical)">{{ $message }}</p>@enderror
+                                @endforeach
+                            @endif
+                            {{ $eventPicker(old('webhook_id') == $hook->id ? old('events', []) : $hook->events, 'hook'.$hook->id) }}
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button class="btn btn-primary">Save</button>
+                            </div>
+                        </form>
+                        <div class="mt-3 flex flex-wrap gap-4 border-t border-line pt-3">
+                            <form method="POST" action="{{ route('settings.webhooks.secret', $hook) }}" onsubmit="return confirm('Make a new signing secret? The receiver must be updated to the new one.')">
+                                @csrf
+                                <button class="text-sm text-ink-2 hover:text-ink">New secret</button>
+                            </form>
+                            <form method="POST" action="{{ route('settings.webhooks.destroy', $hook) }}" onsubmit="return confirm(@js('Delete the “'.$hook->name.'” webhook?'))">
+                                @csrf @method('DELETE')
+                                <button class="text-sm text-ink-2 hover:text-ink">Delete</button>
+                            </form>
+                        </div>
+                    </details>
+                </div>
+            @empty
+                <p class="text-sm text-ink-2">No webhooks yet.</p>
+            @endforelse
+        </div>
+    </section>
+
+    <section id="brevo" class="card mt-4 p-4">
+        <h2 class="font-semibold">Brevo</h2>
+        <p class="mt-1 text-sm text-ink-2">
+            When an app reports an install (<code>POST /api/installs</code>), the merchant is added to Brevo, or updated if already there.
+            The contact gets their name, email, phone (as SMS when it has a country code), store, Shopify plan, and the apps they have and pay for.
+            Stores are kept on each installed app's list below and taken off it when they uninstall.
+        </p>
+        <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+            <dt class="text-ink-2">API key</dt>
+            <dd class="flex items-center gap-1.5">
+                <span class="h-2 w-2 rounded-full" style="background: {{ $brevoConfigured ? 'var(--good)' : 'var(--critical)' }}"></span>
+                {{ $brevoConfigured ? 'Set' : 'Missing. Add BREVO_API_KEY to .env on the server.' }}
+            </dd>
+            <dt class="text-ink-2">List for every merchant</dt>
+            <dd>{{ $brevoListId ? ($brevoLists[(int) $brevoListId] ?? '#'.$brevoListId) : 'None (optional, BREVO_LIST_ID in .env)' }}</dd>
+        </dl>
+
+        <form method="POST" action="{{ route('settings.brevo.save') }}" class="mt-4">
+            @csrf @method('PUT')
+            <div class="overflow-x-auto">
+                <table class="data-table">
+                    <thead><tr><th>App</th><th>Brevo list for stores with this app</th></tr></thead>
+                    <tbody>
+                    @forelse ($apps as $app)
+                        <tr>
+                            <td class="font-medium">{{ $app->name }}</td>
+                            <td>
+                                @if ($brevoLists)
+                                    <select name="lists[{{ $app->id }}]" class="field" aria-label="Brevo list for {{ $app->name }}">
+                                        <option value="">No list</option>
+                                        @foreach ($brevoLists as $listId => $listName)
+                                            <option value="{{ $listId }}" @selected($app->brevo_list_id == $listId)>{{ $listName }} (#{{ $listId }})</option>
+                                        @endforeach
+                                        @if ($app->brevo_list_id && ! isset($brevoLists[$app->brevo_list_id]))
+                                            <option value="{{ $app->brevo_list_id }}" selected>#{{ $app->brevo_list_id }}</option>
+                                        @endif
+                                    </select>
+                                @else
+                                    <input name="lists[{{ $app->id }}]" value="{{ $app->brevo_list_id }}" inputmode="numeric" placeholder="List ID" class="field w-32" aria-label="Brevo list ID for {{ $app->name }}">
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="2" class="text-ink-2">Add an app above first.</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+            </div>
+            @error('lists.*')<p class="mt-1 text-sm" style="color: var(--critical)">{{ $message }}</p>@enderror
+            <div class="mt-3 flex flex-wrap gap-2">
+                <button class="btn btn-primary" @disabled($apps->isEmpty())>Save lists</button>
+            </div>
+        </form>
+
+        <div class="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+            <form method="POST" action="{{ route('settings.brevo.test') }}">
+                @csrf
+                <button class="btn" @disabled(! $brevoConfigured)>Test connection</button>
+            </form>
+            <form method="POST" action="{{ route('settings.brevo.push') }}" onsubmit="return confirm('Send every store that has an email to Brevo now?')">
+                @csrf
+                <button class="btn" @disabled(! $brevoConfigured)>Send all stores to Brevo</button>
+            </form>
+        </div>
+    </section>
+
+    <section id="deliveries" class="card mt-4 p-4">
+        <h2 class="font-semibold">Recent deliveries</h2>
+        <p class="mt-1 text-sm text-ink-2">The last 25 webhook calls and Brevo updates.</p>
+        <div class="mt-3 overflow-x-auto">
+            <table class="data-table">
+                <thead><tr><th>When</th><th>Event</th><th>To</th><th>Result</th><th class="r">Tries</th><th>Details</th><th></th></tr></thead>
+                <tbody>
+                @forelse ($deliveries as $delivery)
+                    <tr>
+                        <td class="whitespace-nowrap">{{ $delivery->created_at->format('M j, H:i') }}</td>
+                        <td class="num whitespace-nowrap">{{ $delivery->event }}</td>
+                        <td>{{ $delivery->targetLabel() }}</td>
+                        <td class="whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="h-2 w-2 rounded-full" style="background: {{ ['sent' => 'var(--good)', 'failed' => 'var(--critical)'][$delivery->status] ?? 'var(--warning)' }}"></span>
+                                {{ ['sent' => 'Sent', 'failed' => 'Failed', 'pending' => $delivery->attempts ? 'Retrying' : 'Queued'][$delivery->status] }}
+                                @if ($delivery->response_code)<span class="text-xs text-muted">{{ $delivery->response_code }}</span>@endif
+                            </span>
+                        </td>
+                        <td class="r">{{ $delivery->attempts }}</td>
+                        <td class="text-xs text-ink-2">
+                            {{ $delivery->error ? \Illuminate\Support\Str::limit($delivery->error, 160) : '' }}
+                            @if ($delivery->status === 'pending' && $delivery->next_attempt_at)<div class="text-muted">Next try {{ $delivery->next_attempt_at->diffForHumans() }}</div>@endif
+                        </td>
+                        <td class="text-right">
+                            @if ($delivery->status !== 'sent' && ($delivery->target === 'brevo' || $delivery->webhook))
+                                <form method="POST" action="{{ route('settings.deliveries.retry', $delivery) }}">
+                                    @csrf
+                                    <button class="text-sm text-ink-2 hover:text-ink">Retry now</button>
+                                </form>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="7" class="text-ink-2">Nothing sent yet.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <section class="card mt-4 p-4">
         <h2 class="font-semibold">Recent syncs</h2>
         <div class="mt-3 overflow-x-auto">

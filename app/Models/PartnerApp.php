@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PartnerApp extends Model
 {
-    protected $fillable = ['partner_app_id', 'name', 'api_key', 'events_synced_until', 'transactions_synced_until'];
+    protected $fillable = ['partner_app_id', 'name', 'api_key', 'brevo_list_id', 'events_synced_until', 'transactions_synced_until'];
 
     protected function casts(): array
     {

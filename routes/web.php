@@ -3,6 +3,7 @@
 use App\Http\Controllers\AppsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\FeatureRequestsController;
+use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\ChecklistController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\PayoutsController;
@@ -89,5 +90,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings/sync', [SettingsController::class, 'sync'])->name('settings.sync');
         Route::post('/settings/api-keys', [SettingsController::class, 'storeApiKey'])->name('settings.api-keys.store');
         Route::delete('/settings/api-keys/{key}', [SettingsController::class, 'destroyApiKey'])->name('settings.api-keys.destroy');
+
+        Route::post('/settings/webhooks', [IntegrationsController::class, 'storeWebhook'])->name('settings.webhooks.store');
+        Route::patch('/settings/webhooks/{webhook}', [IntegrationsController::class, 'updateWebhook'])->name('settings.webhooks.update');
+        Route::delete('/settings/webhooks/{webhook}', [IntegrationsController::class, 'destroyWebhook'])->name('settings.webhooks.destroy');
+        Route::post('/settings/webhooks/{webhook}/test', [IntegrationsController::class, 'testWebhook'])->name('settings.webhooks.test');
+        Route::post('/settings/webhooks/{webhook}/secret', [IntegrationsController::class, 'rotateSecret'])->name('settings.webhooks.secret');
+        Route::post('/settings/deliveries/{delivery}/retry', [IntegrationsController::class, 'retryDelivery'])->name('settings.deliveries.retry');
+        Route::put('/settings/brevo', [IntegrationsController::class, 'saveBrevo'])->name('settings.brevo.save');
+        Route::post('/settings/brevo/test', [IntegrationsController::class, 'testBrevo'])->name('settings.brevo.test');
+        Route::post('/settings/brevo/push', [IntegrationsController::class, 'pushAllToBrevo'])->name('settings.brevo.push');
     });
 });

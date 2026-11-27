@@ -3,6 +3,9 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\Outbound\BrevoClient;
+use App\Services\Outbound\ModelEvents;
+use App\Services\Outbound\Outbound;
 use App\Services\Partner\PartnerClient;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -12,10 +15,15 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(PartnerClient::class, fn () => PartnerClient::fromConfig());
+        $this->app->bind(BrevoClient::class, fn () => BrevoClient::fromConfig());
+        // One per request, so everything emitted is sent together once the response is out.
+        $this->app->singleton(Outbound::class);
     }
 
     public function boot(): void
     {
+        ModelEvents::register();
+
         Gate::define('admin', fn (User $user) => $user->isAdmin());
         Gate::define('request-features', fn (User $user) => $user->canRequestFeatures());
         Gate::define('develop', fn (User $user) => $user->isDeveloper());

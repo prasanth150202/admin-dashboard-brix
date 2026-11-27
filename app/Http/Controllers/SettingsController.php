@@ -3,17 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Models\ApiKey;
+use App\Models\OutboundDelivery;
 use App\Models\PartnerApp;
 use App\Models\SyncRun;
+use App\Models\Webhook;
+use App\Services\Outbound\BrevoClient;
+use App\Services\Outbound\Outbound;
 use App\Services\Partner\PartnerApiException;
 use App\Services\Partner\PartnerClient;
 use App\Services\Partner\ShopRollup;
 use App\Services\Partner\SyncRunner;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 class SettingsController extends Controller
 {
-    public function index()
+    public function index(BrevoClient $brevo)
     {
         return view('settings.index', [
             'apps' => PartnerApp::withCount('installs')->orderBy('name')->get(),
@@ -24,7 +30,27 @@ class SettingsController extends Controller
             'schedule' => config('partner.payout_schedule'),
             'backfillFrom' => config('partner.backfill_from'),
             'apiKeys' => ApiKey::with('creator')->latest('id')->get(),
+            'webhooks' => Webhook::withCount(['deliveries as failed_count' => fn ($q) => $q->where('status', 'failed')])->orderBy('name')->get(),
+            'events' => Outbound::EVENTS,
+            'deliveries' => OutboundDelivery::with('webhook')->latest('id')->limit(25)->get(),
+            'brevoConfigured' => $brevo->isConfigured(),
+            'brevoListId' => config('services.brevo.list_id'),
+            'brevoLists' => $this->brevoLists($brevo),
         ]);
+    }
+
+    /** Brevo's list names for the dropdowns; empty (type the ID instead) if Brevo can't be reached. */
+    private function brevoLists(BrevoClient $brevo): array
+    {
+        if (! $brevo->isConfigured()) {
+            return [];
+        }
+
+        try {
+            return Cache::remember('brevo.lists.'.md5((string) config('services.brevo.key')), 300, fn () => $brevo->lists());
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     /** The plain key is flashed once for display; only its hash is stored. */

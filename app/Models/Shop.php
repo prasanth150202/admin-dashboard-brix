@@ -16,6 +16,7 @@ class Shop extends Model
     protected $fillable = [
         'myshopify_domain', 'partner_shop_id', 'name', 'kind', 'kind_override',
         'is_paid', 'lifetime_net', 'first_seen_at', 'last_charge_at', 'notes',
+        'owner_name', 'email', 'contact_email', 'phone', 'country', 'shopify_plan', 'contact_updated_at',
     ];
 
     protected function casts(): array
@@ -25,6 +26,7 @@ class Shop extends Model
             'lifetime_net' => 'decimal:2',
             'first_seen_at' => 'datetime',
             'last_charge_at' => 'datetime',
+            'contact_updated_at' => 'datetime',
         ];
     }
 

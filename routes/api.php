@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\InstallApiController;
 use App\Http\Controllers\Api\LookupApiController;
 use App\Http\Controllers\Api\SetupApiController;
 use App\Http\Controllers\Api\SetupTaskApiController;
@@ -16,6 +17,9 @@ Route::middleware([SupportApiToken::class, 'throttle:120,1'])->name('api.')->gro
 
     Route::apiResource('setups', SetupApiController::class);
     Route::apiResource('setups.tasks', SetupTaskApiController::class)->only(['store', 'update', 'destroy'])->scoped();
+
+    // Each app reports the merchant's contact details here on install.
+    Route::post('installs', [InstallApiController::class, 'store'])->name('installs.store');
 
     Route::get('apps', [LookupApiController::class, 'apps'])->name('apps.index');
     Route::get('users', [LookupApiController::class, 'users'])->name('users.index');
