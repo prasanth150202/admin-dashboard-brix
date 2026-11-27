@@ -3,11 +3,13 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Mail\Transport\BrevoTransport;
 use App\Services\Outbound\BrevoClient;
 use App\Services\Outbound\ModelEvents;
 use App\Services\Outbound\Outbound;
 use App\Services\Partner\PartnerClient;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -23,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         ModelEvents::register();
+        Mail::extend('brevo', fn () => new BrevoTransport((string) config('services.brevo.key')));
 
         Gate::define('admin', fn (User $user) => $user->isAdmin());
         Gate::define('request-features', fn (User $user) => $user->canRequestFeatures());

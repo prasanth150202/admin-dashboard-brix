@@ -172,7 +172,14 @@
             <div class="min-w-0 flex-1">
                 <input name="emails" value="{{ old('emails', $notifyEmails) }}" placeholder="support@thebrix.io, priya@thebrix.io" class="field w-full" aria-label="Notification email addresses">
                 @error('emails')<p class="mt-1 text-sm" style="color: var(--critical)">{{ $message }}</p>@enderror
-                <p class="mt-1 text-xs text-muted">Separate addresses with commas. Leave empty to turn notifications off. Sent with the MAIL_* settings in .env.</p>
+                <p class="mt-1 text-xs text-muted">
+                    Separate addresses with commas. Leave empty to turn notifications off.
+                    @if (config('mail.default') === 'brevo')
+                        Sent through Brevo from {{ config('mail.from.address') }}.
+                    @else
+                        Sent with the MAIL_* settings in .env ({{ config('mail.default') }}). To send through Brevo instead, set <code>MAIL_MAILER=brevo</code>.
+                    @endif
+                </p>
             </div>
             <button class="btn btn-primary">Save</button>
         </form>
