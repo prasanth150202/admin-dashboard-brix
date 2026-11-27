@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\OutboundDelivery;
 use App\Models\PartnerApp;
+use App\Models\Setting;
 use App\Models\Shop;
 use App\Models\Webhook;
 use App\Services\Outbound\BrevoClient;
@@ -67,6 +68,39 @@ class IntegrationsController extends Controller
         return $delivery->status === 'sent'
             ? $this->back('deliveries')->with('status', "Sent {$delivery->event} to {$delivery->targetLabel()}.")
             : $this->back('deliveries')->with('error', "Still failing: {$delivery->error}");
+    }
+
+    /** Who is emailed about new support messages (every source, chats the AI is answering included). */
+    public function saveNotifications(Request $request)
+    {
+        $data = $request->validate(['emails' => ['nullable', 'string', 'max:2000']]);
+        $bad = collect(preg_split('/[\s,;]+/', (string) ($data['emails'] ?? '')))->filter()->reject(fn ($e) => filter_var($e, FILTER_VALIDATE_EMAIL));
+        if ($bad->isNotEmpty()) {
+            return $this->back('notifications')->withErrors(['emails' => 'Not an email address: '.$bad->implode(', ')])->withInput();
+        }
+
+        Setting::put('support.notify_emails', implode(', ', collect(preg_split('/[\s,;]+/', (string) ($data['emails'] ?? '')))->filter()->map(fn ($e) => strtolower($e))->unique()->all()));
+        $to = Setting::notifyEmails();
+
+        return $this->back('notifications')->with('status', $to ? 'Support notifications go to '.implode(', ', $to).'.' : 'Support notifications are off.');
+    }
+
+    public function testNotification()
+    {
+        $to = Setting::notifyEmails();
+        if (! $to) {
+            return $this->back('notifications')->with('error', 'Add at least one email address first.');
+        }
+
+        try {
+            \Illuminate\Support\Facades\Mail::raw("This is a test from the Brix Partner Dashboard.\n\nYou'll get an email like this for new support messages: chats (including ones the AI is answering), emails, the support form and team tickets. Messages are grouped per conversation, about 2 minutes apart.", function ($m) use ($to) {
+                $m->to($to)->subject('Test: Brix support notifications');
+            });
+        } catch (\Throwable $e) {
+            return $this->back('notifications')->with('error', 'The email didn’t send: '.$e->getMessage());
+        }
+
+        return $this->back('notifications')->with('status', 'Test email sent to '.implode(', ', $to).'.');
     }
 
     /** Saves which Brevo list each app's stores are kept on. */

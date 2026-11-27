@@ -53,7 +53,15 @@ class ModelEvents
                 return;
             }
 
+            if (! $m->user_id && ! $m->sender) {
+                app(Outbound::class)->notifyTeam($m->ticket);
+            }
+
             $first = ! TicketMessage::where('ticket_id', $m->ticket_id)->where('id', '<', $m->id)->exists();
+            // The app's own AI answers and notes go back to no one: the app already has them.
+            if ($m->sender && ! $first) {
+                return;
+            }
             $event = $first ? 'ticket.created' : ($m->user_id ? 'ticket.replied' : 'ticket.message_received');
 
             self::emit($event, ['ticket' => Payloads::ticket($m->ticket), 'message' => Payloads::message($m)]);

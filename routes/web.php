@@ -106,6 +106,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings/webhooks/{webhook}/test', [IntegrationsController::class, 'testWebhook'])->name('settings.webhooks.test');
         Route::post('/settings/webhooks/{webhook}/secret', [IntegrationsController::class, 'rotateSecret'])->name('settings.webhooks.secret');
         Route::post('/settings/deliveries/{delivery}/retry', [IntegrationsController::class, 'retryDelivery'])->name('settings.deliveries.retry');
+        Route::put('/settings/notifications', [IntegrationsController::class, 'saveNotifications'])->name('settings.notifications.save');
+        Route::post('/settings/notifications/test', [IntegrationsController::class, 'testNotification'])->name('settings.notifications.test');
         Route::put('/settings/brevo', [IntegrationsController::class, 'saveBrevo'])->name('settings.brevo.save');
         Route::post('/settings/brevo/test', [IntegrationsController::class, 'testBrevo'])->name('settings.brevo.test');
         Route::post('/settings/brevo/push', [IntegrationsController::class, 'pushAllToBrevo'])->name('settings.brevo.push');

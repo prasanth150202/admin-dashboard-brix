@@ -17,6 +17,8 @@ use Illuminate\Support\Str;
 class TicketIntake
 {
     /**
+     * `sender` (ai | system) marks a message from the app rather than the merchant; `ai_active` = the app's AI is answering.
+     *
      * @param  array{message: string, subject?: ?string, name?: ?string, email?: ?string, shop_domain?: ?string,
      *     app?: mixed, priority?: ?string, external_ref?: ?string, email_message_id?: ?string, assignee_id?: ?int}  $data
      */
@@ -46,9 +48,10 @@ class TicketIntake
             'requester_name' => $data['name'] ?? null,
             'requester_email' => $email,
             'last_activity_at' => now(),
+            'ai_active' => (bool) ($data['ai_active'] ?? false),
         ]);
 
-        $this->addMessage($ticket, $data['message'], name: $data['name'] ?? null, email: $email, messageId: $data['email_message_id'] ?? null);
+        $this->addMessage($ticket, $data['message'], name: $data['name'] ?? null, email: $email, messageId: $data['email_message_id'] ?? null, sender: $data['sender'] ?? null);
 
         return $ticket;
     }
@@ -62,10 +65,13 @@ class TicketIntake
         ?string $name = null,
         ?string $email = null,
         ?string $messageId = null,
+        ?string $sender = null,
     ): TicketMessage {
+        $sender = $by ? null : (in_array($sender, ['ai', 'system'], true) ? $sender : null);
         $message = $ticket->messages()->create([
             'user_id' => $by?->id,
-            'author_name' => $by?->name ?? $name ?? $ticket->requester_name,
+            'sender' => $sender,
+            'author_name' => $by?->name ?? ($sender === 'ai' ? 'AI assistant' : ($sender === 'system' ? 'Note' : null)) ?? $name ?? $ticket->requester_name,
             'author_email' => $by?->email ?? self::normalizeEmail($email) ?? $ticket->requester_email,
             'body' => trim($body),
             'is_internal' => $by !== null && $internal,
@@ -73,8 +79,13 @@ class TicketIntake
         ]);
 
         $changes = ['last_activity_at' => now()];
-        if ($by === null && $ticket->status !== 'open') {
+        // Only the merchant writing reopens a ticket; the app's AI or notes don't.
+        if ($by === null && $sender === null && $ticket->status !== 'open') {
             $changes += ['status' => 'open', 'resolved_at' => null];
+        }
+        // A teammate answering takes the chat over from the app's AI.
+        if ($by !== null && ! $internal && $ticket->ai_active) {
+            $changes += ['ai_active' => false];
         }
         $ticket->forceFill($changes)->save();
 

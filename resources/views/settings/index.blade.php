@@ -161,6 +161,27 @@
         </div>
     </section>
 
+    <section id="notifications" class="card mt-4 p-4">
+        <h2 class="font-semibold">Support notifications</h2>
+        <p class="mt-1 text-sm text-ink-2">
+            Everyone here is emailed about new support messages: app chats (including ones the AI is answering), emails, the support form and team tickets.
+            Messages are grouped per conversation, at most one email about every 2 minutes, with the new messages and a link to answer.
+        </p>
+        <form method="POST" action="{{ route('settings.notifications.save') }}" class="mt-4 flex flex-wrap items-start gap-2">
+            @csrf @method('PUT')
+            <div class="min-w-0 flex-1">
+                <input name="emails" value="{{ old('emails', $notifyEmails) }}" placeholder="support@thebrix.io, priya@thebrix.io" class="field w-full" aria-label="Notification email addresses">
+                @error('emails')<p class="mt-1 text-sm" style="color: var(--critical)">{{ $message }}</p>@enderror
+                <p class="mt-1 text-xs text-muted">Separate addresses with commas. Leave empty to turn notifications off. Sent with the MAIL_* settings in .env.</p>
+            </div>
+            <button class="btn btn-primary">Save</button>
+        </form>
+        <form method="POST" action="{{ route('settings.notifications.test') }}" class="mt-2">
+            @csrf
+            <button class="btn" @disabled(! $notifyEmails)>Send test email</button>
+        </form>
+    </section>
+
     <section id="webhooks" class="card mt-4 p-4">
         <h2 class="font-semibold">Webhooks</h2>
         <p class="mt-1 text-sm text-ink-2">

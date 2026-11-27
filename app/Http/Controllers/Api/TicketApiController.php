@@ -54,21 +54,33 @@ class TicketApiController extends Controller
             'priority' => ['nullable', Rule::in(array_keys(Ticket::PRIORITIES))],
             'assignee_id' => ['nullable', 'integer', 'exists:users,id'],
             'conversation_id' => ['nullable', 'string', 'max:190'],
+            // Apps send their whole chat: who wrote this message, and whether their AI still has the chat.
+            'from' => ['nullable', Rule::in(['merchant', 'ai', 'system'])],
+            'ai_handling' => ['nullable', 'boolean'],
         ]);
 
         $ref = $data['conversation_id'] ?? null;
+        $sender = in_array($data['from'] ?? null, ['ai', 'system'], true) ? $data['from'] : null;
+        // ai_handling wins; otherwise an AI answer means the AI has it, and anything else leaves it as it was.
+        $aiActive = array_key_exists('ai_handling', $data) && $data['ai_handling'] !== null
+            ? (bool) $data['ai_handling']
+            : ($sender === 'ai' ? true : null);
         $ticket = $ref ? Ticket::where('source', 'chatbot')->where('external_ref', $ref)->first() : null;
         $created = $ticket === null;
         // A key made for one app wins over a name that matches nothing.
         $app = $intake->resolveApp($data['app'] ?? null) ?? $request->attributes->get('api_key')?->app;
 
         if ($created) {
-            $ticket = $intake->open('chatbot', ['app' => $app] + $data + ['external_ref' => $ref]);
+            $ticket = $intake->open('chatbot', ['app' => $app, 'sender' => $sender, 'ai_active' => (bool) $aiActive] + $data + ['external_ref' => $ref]);
         } else {
-            if (! $ticket->partner_app_id && $app) {
-                $ticket->forceFill(['partner_app_id' => $app->id])->saveQuietly();
+            $fill = array_filter(['partner_app_id' => ! $ticket->partner_app_id && $app ? $app->id : null]);
+            if ($aiActive !== null) {
+                $fill['ai_active'] = $aiActive;
             }
-            $intake->addMessage($ticket, $data['message'], name: $data['name'] ?? null, email: $data['email'] ?? null);
+            if ($fill) {
+                $ticket->forceFill($fill)->saveQuietly();
+            }
+            $intake->addMessage($ticket, $data['message'], name: $data['name'] ?? null, email: $data['email'] ?? null, sender: $sender);
         }
 
         return TicketResource::make($ticket->fresh([...self::RELATIONS, 'messages']))

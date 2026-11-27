@@ -117,7 +117,7 @@
             </div>
             <input type="search" x-model.debounce.300ms="q" @input.debounce.300ms="load()" placeholder="Search store, name, email" class="field mt-2 w-full" aria-label="Search chats">
             <div class="mt-2 flex gap-1 text-sm">
-                @foreach (['active' => 'Open', 'waiting' => 'Needs reply', 'resolved' => 'Resolved', 'all' => 'All'] as $value => $label)
+                @foreach (['active' => 'Open', 'waiting' => 'Needs reply', 'ai' => 'AI', 'resolved' => 'Resolved', 'all' => 'All'] as $value => $label)
                     <button type="button" class="rounded-md px-2 py-1" :class="filter === '{{ $value }}' ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:text-ink'" @click="filter = '{{ $value }}'; load()">{{ $label }}</button>
                 @endforeach
             </div>
@@ -128,11 +128,14 @@
                     <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :style="c.waiting ? 'background: var(--accent)' : (c.status === 'resolved' ? 'background: var(--line)' : 'background: transparent')"></span>
                     <span class="min-w-0 flex-1">
                         <span class="flex items-baseline justify-between gap-2">
-                            <span class="truncate" :class="c.waiting ? 'font-semibold' : 'font-medium'" x-text="c.title"></span>
+                            <span class="flex min-w-0 items-center gap-1.5">
+                                <span class="truncate" :class="c.waiting ? 'font-semibold' : 'font-medium'" x-text="c.title"></span>
+                                <span x-show="c.ai" class="shrink-0 rounded px-1 text-[10px] font-medium uppercase tracking-wide text-ink-2" style="border: 1px solid var(--line)">AI</span>
+                            </span>
                             <span class="shrink-0 text-xs text-muted" x-text="ago(c.at)"></span>
                         </span>
                         <span class="block truncate text-xs text-ink-2" x-text="[c.app, c.who].filter(Boolean).join(' · ')"></span>
-                        <span class="mt-0.5 block truncate text-sm" :class="c.waiting ? 'text-ink' : 'text-ink-2'" x-text="(c.last_from === 'team' ? 'You: ' : '') + c.preview"></span>
+                        <span class="mt-0.5 block truncate text-sm" :class="c.waiting ? 'text-ink' : 'text-ink-2'" x-text="({ team: 'You: ', ai: 'AI: ' }[c.last_from] || '') + c.preview"></span>
                     </span>
                 </button>
             </template>
@@ -160,6 +163,7 @@
                     </div>
                     <template x-if="ticket">
                         <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                            <span x-show="ticket.ai" class="text-xs text-ink-2">The AI is answering. Your reply takes over.</span>
                             <select class="field py-1 text-sm" aria-label="App" :value="ticket.app_id ?? ''" @change="set('partner_app_id', $event.target.value)">
                                 <option value="">No app</option>
                                 @foreach ($apps as $app)<option value="{{ $app->id }}">{{ $app->name }}</option>@endforeach

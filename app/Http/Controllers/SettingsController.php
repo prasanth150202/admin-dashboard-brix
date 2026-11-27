@@ -30,6 +30,7 @@ class SettingsController extends Controller
             'schedule' => config('partner.payout_schedule'),
             'backfillFrom' => config('partner.backfill_from'),
             'apiKeys' => ApiKey::with(['creator', 'app'])->latest('id')->get(),
+            'notifyEmails' => \App\Models\Setting::get('support.notify_emails', ''),
             'webhooks' => Webhook::withCount(['deliveries as failed_count' => fn ($q) => $q->where('status', 'failed')])->orderBy('name')->get(),
             'events' => Outbound::EVENTS,
             'deliveries' => OutboundDelivery::with('webhook')->latest('id')->limit(25)->get(),

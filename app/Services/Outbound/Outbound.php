@@ -2,10 +2,14 @@
 
 namespace App\Services\Outbound;
 
+use App\Mail\SupportNotification;
 use App\Models\OutboundDelivery;
+use App\Models\Setting;
+use App\Models\Ticket;
 use App\Models\Shop;
 use App\Models\Webhook;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -69,6 +73,28 @@ class Outbound
         $this->record('brevo', $event, ['shop_id' => $shop->id, 'app_id' => $appId, 'event' => $event]);
 
         return true;
+    }
+
+    /**
+     * Emails the support notification list about new messages on $ticket.
+     * Waits 2 minutes so a burst of messages arrives as one email, and
+     * never queues a second email for a ticket while one is waiting.
+     */
+    public function notifyTeam(Ticket $ticket): void
+    {
+        try {
+            if (Setting::notifyEmails() === []) {
+                return;
+            }
+            $waiting = OutboundDelivery::where('target', 'email')->where('status', 'pending')
+                ->where('payload->ticket_id', $ticket->id)->exists();
+            if (! $waiting) {
+                $this->record('email', 'support.message', ['ticket_id' => $ticket->id], schedule: false)
+                    ->forceFill(['next_attempt_at' => now()->addMinutes(2)])->save();
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** Sends a test event to one webhook straight away. */
@@ -166,7 +192,11 @@ class Outbound
         $permanent = false;
 
         try {
-            $code = $delivery->target === 'brevo' ? $this->sendToBrevo($delivery) : $this->sendWebhook($delivery);
+            $code = match ($delivery->target) {
+                'brevo' => $this->sendToBrevo($delivery),
+                'email' => $this->sendNotification($delivery),
+                default => $this->sendWebhook($delivery),
+            };
         } catch (DeliveryException $e) {
             [$code, $error, $permanent] = [$e->status, $e->getMessage(), $e->permanent];
         } catch (Throwable $e) {
@@ -214,6 +244,23 @@ class Outbound
         }
 
         return $response->status();
+    }
+
+    private function sendNotification(OutboundDelivery $delivery): ?int
+    {
+        $ticket = Ticket::with(['shop', 'app'])->find($delivery->payload['ticket_id'] ?? 0) ?? throw DeliveryException::permanent('The ticket was deleted.');
+        $to = Setting::notifyEmails() ?: throw DeliveryException::permanent('No one is on the notification list.');
+
+        $messages = $ticket->messages()->with('user')->where('is_internal', false)
+            ->where('id', '>', (int) $ticket->notified_message_id)->orderBy('id')->get();
+        if ($messages->isEmpty()) {
+            return null;
+        }
+
+        Mail::to($to)->send(new SupportNotification($ticket, $messages));
+        $ticket->forceFill(['notified_message_id' => $messages->max('id')])->saveQuietly();
+
+        return null;
     }
 
     private function sendToBrevo(OutboundDelivery $delivery): int

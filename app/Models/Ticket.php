@@ -19,6 +19,7 @@ class Ticket extends Model
     protected $fillable = [
         'subject', 'status', 'priority', 'source', 'external_ref', 'shop_id', 'shop_domain',
         'partner_app_id', 'assignee_id', 'requester_name', 'requester_email', 'last_activity_at', 'resolved_at',
+        'ai_active',
     ];
 
     protected function casts(): array
@@ -26,6 +27,7 @@ class Ticket extends Model
         return [
             'last_activity_at' => 'datetime',
             'resolved_at' => 'datetime',
+            'ai_active' => 'boolean',
         ];
     }
 

@@ -64,7 +64,7 @@ class Payloads
     {
         return [
             'id' => $message->id,
-            'from' => $message->user_id ? 'team' : 'merchant',
+            'from' => $message->user_id ? 'team' : ($message->sender ?: 'merchant'),
             'author' => ['name' => $message->author_name, 'email' => $message->author_email],
             'body' => $message->body,
             'created_at' => $message->created_at?->toIso8601String(),

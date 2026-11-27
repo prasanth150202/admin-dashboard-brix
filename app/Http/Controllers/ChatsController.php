@@ -22,7 +22,7 @@ use Throwable;
  */
 class ChatsController extends Controller
 {
-    private const FILTERS = ['waiting', 'active', 'resolved', 'all'];
+    private const FILTERS = ['waiting', 'active', 'ai', 'resolved', 'all'];
 
     public function index(Request $request)
     {
@@ -41,7 +41,8 @@ class ChatsController extends Controller
 
         $chats = Ticket::where('source', 'chatbot')
             ->with(['shop', 'app', 'assignee', 'lastPublicMessage'])
-            ->when($filter === 'active' || $filter === 'waiting', fn ($q) => $q->active())
+            ->when(in_array($filter, ['active', 'waiting', 'ai'], true), fn ($q) => $q->active())
+            ->when($filter === 'ai', fn ($q) => $q->where('ai_active', true))
             ->when($filter === 'resolved', fn ($q) => $q->where('status', 'resolved'))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('subject', 'like', "%{$search}%")
@@ -132,16 +133,19 @@ class ChatsController extends Controller
             'status' => $t->status,
             'assignee' => $t->assignee?->name,
             'preview' => $last ? Str::limit(Str::squish($this->lastLine($last)), 90) : '',
-            'last_from' => $last ? ($last->user_id ? 'team' : 'merchant') : null,
+            'last_from' => $last ? ($last->user_id ? 'team' : ($last->sender ?: 'merchant')) : null,
+            'ai' => (bool) $t->ai_active,
             'at' => $t->last_activity_at?->toIso8601String(),
             'waiting' => $this->isWaiting($t),
         ];
     }
 
-    /** Open, and the merchant spoke last: someone should answer. */
+    /** Open, not with the app's AI, and the merchant spoke last: someone should answer. */
     private function isWaiting(Ticket $t): bool
     {
-        return $t->status === 'open' && $t->lastPublicMessage && ! $t->lastPublicMessage->user_id;
+        $last = $t->lastPublicMessage;
+
+        return $t->status === 'open' && ! $t->ai_active && $last && ! $last->user_id && $last->sender !== 'ai';
     }
 
     private function lastLine(TicketMessage $m): string
@@ -177,6 +181,9 @@ class ChatsController extends Controller
 
         if ($m->user_id) {
             return [$base + ['key' => "m{$m->id}", 'kind' => $m->is_internal ? 'internal' : 'team', 'author' => $m->authorLabel(), 'body' => $m->body]];
+        }
+        if ($m->sender) {
+            return [$base + ['key' => "m{$m->id}", 'kind' => $m->sender === 'ai' ? 'ai' : 'note', 'author' => $m->authorLabel(), 'body' => $m->body]];
         }
 
         $speaker = '/^(Merchant|BRIX AI|Brix AI|Note|'.implode('|', array_map(fn ($n) => preg_quote($n, '/'), $teamNames)).'): /u';

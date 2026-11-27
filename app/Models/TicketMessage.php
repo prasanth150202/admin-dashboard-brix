@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TicketMessage extends Model
 {
-    protected $fillable = ['ticket_id', 'user_id', 'author_name', 'author_email', 'body', 'is_internal', 'email_message_id'];
+    protected $fillable = ['ticket_id', 'user_id', 'sender', 'author_name', 'author_email', 'body', 'is_internal', 'email_message_id'];
 
     protected function casts(): array
     {
