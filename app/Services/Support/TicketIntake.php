@@ -92,7 +92,11 @@ class TicketIntake
         ];
     }
 
-    /** Matches an app by Partner app ID, local ID or (case-insensitive) name. */
+    /**
+     * Matches an app by Partner app ID, local ID or (case-insensitive) name. A
+     * short name works too when exactly one app's name contains it, so
+     * "Cart Ninja" finds "Cart Ninja ‑ Cart Drawer & Upsell".
+     */
     public function resolveApp(mixed $ref): ?PartnerApp
     {
         $ref = trim((string) $ref);
@@ -105,7 +109,14 @@ class TicketIntake
             return PartnerApp::where('partner_app_id', $ref)->first() ?? PartnerApp::find((int) $ref);
         }
 
-        return PartnerApp::whereRaw('LOWER(name) = ?', [Str::lower($ref)])->first();
+        $exact = PartnerApp::whereRaw('LOWER(name) = ?', [Str::lower($ref)])->first();
+        if ($exact) {
+            return $exact;
+        }
+
+        $partial = PartnerApp::whereRaw('LOWER(name) LIKE ?', ['%'.addcslashes(Str::lower($ref), '%_\\').'%'])->limit(2)->get();
+
+        return $partial->count() === 1 ? $partial->first() : null;
     }
 
     /** "https://Cool-Shop.myshopify.com/admin" and "cool-shop" both become cool-shop.myshopify.com. */

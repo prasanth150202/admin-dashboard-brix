@@ -4,6 +4,7 @@ use App\Http\Controllers\AppsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\FeatureRequestsController;
 use App\Http\Controllers\IntegrationsController;
+use App\Http\Controllers\ChatsController;
 use App\Http\Controllers\ChecklistController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\PayoutsController;
@@ -36,6 +37,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/tickets/{ticket}', [TicketsController::class, 'show'])->name('tickets.show');
     Route::patch('/tickets/{ticket}', [TicketsController::class, 'update'])->name('tickets.update');
     Route::post('/tickets/{ticket}/reply', [TicketsController::class, 'reply'])->name('tickets.reply');
+
+    // The live chat inbox for the apps' in-app chats.
+    Route::get('/chats', [ChatsController::class, 'index'])->name('chats.index');
+    Route::get('/chats/feed', [ChatsController::class, 'feed'])->name('chats.feed');
+    Route::post('/chats/{ticket}/messages', [ChatsController::class, 'send'])->name('chats.send')->middleware('throttle:60,1');
+    Route::patch('/chats/{ticket}', [ChatsController::class, 'update'])->name('chats.update');
 
     Route::get('/setups', [SetupsController::class, 'index'])->name('setups.index');
     Route::get('/setups/new', [SetupsController::class, 'create'])->name('setups.create');

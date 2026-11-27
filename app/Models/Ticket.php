@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Ticket extends Model
 {
@@ -41,6 +42,12 @@ class Ticket extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assignee_id');
+    }
+
+    /** The newest message the merchant can see (internal notes left out). */
+    public function lastPublicMessage(): HasOne
+    {
+        return $this->hasOne(TicketMessage::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('is_internal', false));
     }
 
     public function messages(): HasMany
