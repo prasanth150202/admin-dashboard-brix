@@ -117,6 +117,22 @@ class ChatsTest extends TestCase
         $this->actingAs($admin)->get(route('settings'))->assertOk()->assertSee('For Brix TryOn');
     }
 
+    public function test_admins_can_rename_an_app_so_chats_match_it(): void
+    {
+        $app = PartnerApp::create(['partner_app_id' => '11', 'name' => 'Brix ‑ Cart Drawer & Upsell']);
+        PartnerApp::create(['partner_app_id' => '22', 'name' => 'Brix TryOn']);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)->patch(route('settings.apps.update', $app), ['name' => '  Cart Ninja '])->assertRedirect()->assertSessionHas('status');
+        $this->assertSame('Cart Ninja', $app->fresh()->name);
+        $this->assertSame($app->id, app(TicketIntake::class)->resolveApp('Cart Ninja')?->id);
+
+        $this->actingAs($admin)->patch(route('settings.apps.update', $app), ['name' => 'brix tryon'])->assertSessionHasErrors('name');
+        $this->actingAs($admin)->patch(route('settings.apps.update', $app), ['name' => ''])->assertSessionHasErrors('name');
+        $this->actingAs(User::factory()->team()->create())->patch(route('settings.apps.update', $app), ['name' => 'X'])->assertForbidden();
+        $this->actingAs($admin)->get(route('settings'))->assertOk()->assertSee('Cart Ninja');
+    }
+
     public function test_status_app_and_assignee_can_be_changed(): void
     {
         $ticket = $this->chat();

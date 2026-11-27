@@ -115,6 +115,23 @@ class SettingsController extends Controller
         return back()->with('status', "Added {$app['name']}. Run a sync to pull its data.");
     }
 
+    /** Renames an app here only (not in Shopify), e.g. to the short name the app's chat sends. */
+    public function renameApp(Request $request, PartnerApp $app)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:190', function ($attribute, $value, $fail) use ($app) {
+                if (PartnerApp::whereKeyNot($app->id)->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($value))])->exists()) {
+                    $fail('Another app already has this name.');
+                }
+            }],
+        ]);
+
+        $old = $app->name;
+        $app->update(['name' => trim($data['name'])]);
+
+        return back()->with('status', "Renamed “{$old}” to “{$app->name}”.");
+    }
+
     public function destroyApp(PartnerApp $app, ShopRollup $rollup)
     {
         $shopIds = $app->installs()->pluck('shop_id')->all();

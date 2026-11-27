@@ -92,6 +92,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
         Route::post('/settings/apps', [SettingsController::class, 'storeApp'])->name('settings.apps.store');
+        Route::patch('/settings/apps/{app}', [SettingsController::class, 'renameApp'])->name('settings.apps.update');
         Route::delete('/settings/apps/{app}', [SettingsController::class, 'destroyApp'])->name('settings.apps.destroy');
         Route::post('/settings/test', [SettingsController::class, 'test'])->name('settings.test');
         Route::post('/settings/sync', [SettingsController::class, 'sync'])->name('settings.sync');

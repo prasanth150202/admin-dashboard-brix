@@ -41,7 +41,8 @@
 
     <section class="card mt-4 p-4">
         <h2 class="font-semibold">Apps</h2>
-        <p class="mt-1 text-sm text-ink-2">The Partner API can't list your apps, so add each one by its app ID — the number in its Partner Dashboard URL (<code>…/apps/<b>1234567</b></code>).</p>
+        <p class="mt-1 text-sm text-ink-2">The Partner API can't list your apps, so add each one by its app ID — the number in its Partner Dashboard URL (<code>…/apps/<b>1234567</b></code>).
+            Use <b>Edit</b> to give an app a shorter name here, e.g. the name its chat sends (<code>Cart Ninja</code>); Shopify isn't changed.</p>
 
         <form method="POST" action="{{ route('settings.apps.store') }}" class="mt-4 flex flex-wrap items-start gap-2">
             @csrf
@@ -58,7 +59,22 @@
                 <tbody>
                 @forelse ($apps as $app)
                     <tr>
-                        <td class="font-medium">{{ $app->name }}</td>
+                        <td class="font-medium" x-data="{ editing: @js($errors->has('name') && old('rename_app') == $app->id) }">
+                            <div x-show="! editing" class="flex items-center gap-2">
+                                <span>{{ $app->name }}</span>
+                                <button type="button" class="text-xs font-normal text-ink-2 underline hover:text-ink" x-on:click="editing = true; $nextTick(() => $refs.name.focus())">Edit</button>
+                            </div>
+                            <form x-show="editing" style="display: none" method="POST" action="{{ route('settings.apps.update', $app) }}" class="flex flex-wrap items-center gap-2">
+                                @csrf @method('PATCH')
+                                <input type="hidden" name="rename_app" value="{{ $app->id }}">
+                                <input x-ref="name" name="name" value="{{ old('rename_app') == $app->id ? old('name') : $app->name }}" maxlength="190" required class="field w-56 py-1 text-sm" aria-label="App name" x-on:keydown.escape="editing = false">
+                                <button class="btn btn-primary py-1 text-sm">Save</button>
+                                <button type="button" class="text-sm font-normal text-ink-2 hover:text-ink" x-on:click="editing = false">Cancel</button>
+                                @if (old('rename_app') == $app->id)
+                                    @error('name')<p class="w-full text-sm font-normal" style="color: var(--critical)">{{ $message }}</p>@enderror
+                                @endif
+                            </form>
+                        </td>
                         <td class="num text-ink-2">{{ $app->partner_app_id }}</td>
                         <td class="r">{{ number_format($app->installs_count) }}</td>
                         <td class="whitespace-nowrap">{{ $app->events_synced_until?->format('M j, Y H:i') ?? 'Never' }}</td>
