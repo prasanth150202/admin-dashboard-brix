@@ -41,7 +41,7 @@ class TicketIntake
             'external_ref' => $data['external_ref'] ?? null,
             'shop_id' => $shop?->id,
             'shop_domain' => $domain ?? $shop?->myshopify_domain,
-            'partner_app_id' => $this->resolveApp($data['app'] ?? null)?->id,
+            'partner_app_id' => (($data['app'] ?? null) instanceof PartnerApp ? $data['app'] : $this->resolveApp($data['app'] ?? null))?->id,
             'assignee_id' => $data['assignee_id'] ?? null,
             'requester_name' => $data['name'] ?? null,
             'requester_email' => $email,

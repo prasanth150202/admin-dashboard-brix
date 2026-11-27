@@ -96,6 +96,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings/test', [SettingsController::class, 'test'])->name('settings.test');
         Route::post('/settings/sync', [SettingsController::class, 'sync'])->name('settings.sync');
         Route::post('/settings/api-keys', [SettingsController::class, 'storeApiKey'])->name('settings.api-keys.store');
+        Route::patch('/settings/api-keys/{key}', [SettingsController::class, 'updateApiKey'])->name('settings.api-keys.update');
         Route::delete('/settings/api-keys/{key}', [SettingsController::class, 'destroyApiKey'])->name('settings.api-keys.destroy');
 
         Route::post('/settings/webhooks', [IntegrationsController::class, 'storeWebhook'])->name('settings.webhooks.store');

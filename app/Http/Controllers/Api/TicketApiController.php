@@ -59,10 +59,15 @@ class TicketApiController extends Controller
         $ref = $data['conversation_id'] ?? null;
         $ticket = $ref ? Ticket::where('source', 'chatbot')->where('external_ref', $ref)->first() : null;
         $created = $ticket === null;
+        // A key made for one app wins over a name that matches nothing.
+        $app = $intake->resolveApp($data['app'] ?? null) ?? $request->attributes->get('api_key')?->app;
 
         if ($created) {
-            $ticket = $intake->open('chatbot', $data + ['external_ref' => $ref]);
+            $ticket = $intake->open('chatbot', ['app' => $app] + $data + ['external_ref' => $ref]);
         } else {
+            if (! $ticket->partner_app_id && $app) {
+                $ticket->forceFill(['partner_app_id' => $app->id])->saveQuietly();
+            }
             $intake->addMessage($ticket, $data['message'], name: $data['name'] ?? null, email: $data['email'] ?? null);
         }
 

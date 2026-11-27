@@ -28,6 +28,8 @@ class SupportApiToken
             return response()->json(['message' => 'Unauthorized.'], 401);
         }
 
+        $request->attributes->set('api_key', $key);
+
         // A write per minute at most, not per request.
         if ($key->last_used_at === null || $key->last_used_at->lt(now()->subMinute())) {
             $key->forceFill(['last_used_at' => now()])->saveQuietly();

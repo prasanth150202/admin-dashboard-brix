@@ -88,6 +88,35 @@ class ChatsTest extends TestCase
         $this->assertSame('22', $intake->resolveApp('22')?->partner_app_id);
     }
 
+    public function test_the_api_key_decides_the_app(): void
+    {
+        $cart = PartnerApp::create(['partner_app_id' => '11', 'name' => 'Brix Cart Drawer']);
+        $admin = User::factory()->create();
+        [$key, $token] = \App\Models\ApiKey::generate('Cart Ninja chat', $admin);
+        $api = fn (array $body) => $this->withHeaders(['Authorization' => "Bearer {$token}"])->postJson('/api/tickets', $body);
+
+        // A key without an app, and a name that matches nothing: no app yet.
+        $id = $api(['message' => 'Hi', 'conversation_id' => 'cartninja-chat-9', 'app' => 'Cart Ninja'])->assertCreated()->json('data.id');
+        $this->assertNull(Ticket::find($id)->partner_app_id);
+
+        // Settings → API keys: this key is for Cart Ninja. The chat's next message fills the app in.
+        $this->actingAs($admin)->patch(route('settings.api-keys.update', $key), ['partner_app_id' => $cart->id])->assertRedirect();
+        $api(['message' => 'Hello?', 'conversation_id' => 'cartninja-chat-9', 'app' => 'Cart Ninja'])->assertOk();
+        $this->assertSame($cart->id, Ticket::find($id)->partner_app_id);
+
+        // New chats and installs with that key get the app straight away.
+        $this->assertSame('Brix Cart Drawer', $api(['message' => 'New', 'conversation_id' => 'cartninja-chat-10', 'app' => 'Whatever'])->json('data.app.name'));
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])->postJson('/api/installs', ['myshopifyDomain' => 'elther.myshopify.com', 'email' => 'a@elther.com'])
+            ->assertCreated()->assertJsonPath('data.app.name', 'Brix Cart Drawer');
+
+        // A name that does match still wins, and the key's app is picked when the key is made.
+        $tryon = PartnerApp::create(['partner_app_id' => '22', 'name' => 'Brix TryOn']);
+        $this->assertSame('Brix TryOn', $api(['message' => 'x', 'conversation_id' => 'c-11', 'app' => 'Brix TryOn'])->json('data.app.name'));
+        $this->actingAs($admin)->post(route('settings.api-keys.store'), ['name' => 'TryOn chat', 'partner_app_id' => $tryon->id]);
+        $this->assertSame($tryon->id, \App\Models\ApiKey::where('name', 'TryOn chat')->value('partner_app_id'));
+        $this->actingAs($admin)->get(route('settings'))->assertOk()->assertSee('For Brix TryOn');
+    }
+
     public function test_status_app_and_assignee_can_be_changed(): void
     {
         $ticket = $this->chat();

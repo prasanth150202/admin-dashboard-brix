@@ -37,7 +37,7 @@ class InstallApiController extends Controller
             'country' => $in['country'] ?? data_get($in, 'billingAddress.countryCodeV2') ?? data_get($in, 'billingAddress.countryCode'),
             'shopify_plan' => is_array($plan) ? ($plan['displayName'] ?? null) : $plan,
         ], [
-            'app' => ['required', 'string', 'max:190'],
+            'app' => ['nullable', 'string', 'max:190'],
             'shop_domain' => ['required', 'string', 'max:190'],
             'name' => ['nullable', 'string', 'max:190'],
             'owner_name' => ['nullable', 'string', 'max:190'],
@@ -50,8 +50,9 @@ class InstallApiController extends Controller
 
         $domain = TicketIntake::normalizeDomain($data['shop_domain'])
             ?? throw ValidationException::withMessages(['shop_domain' => 'That isn’t a store domain.']);
-        $app = $intake->resolveApp($data['app'])
-            ?? throw ValidationException::withMessages(['app' => 'No app with this name or ID. Add it in Settings first.']);
+        $app = $intake->resolveApp($data['app'] ?? null)
+            ?? $request->attributes->get('api_key')?->app
+            ?? throw ValidationException::withMessages(['app' => 'No app with this name or ID. Add it in Settings first, or pick the app on this API key.']);
 
         $shop = Shop::firstOrNew(['myshopify_domain' => $domain]);
         $shop->fill(array_filter([

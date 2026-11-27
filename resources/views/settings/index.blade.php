@@ -83,6 +83,7 @@
         <p class="mt-1 text-sm text-ink-2">
             For the chatbot and anything else that calls the REST API at <code>{{ url('/api') }}</code>.
             Send the key as <code>Authorization: Bearer &lt;key&gt;</code>. Make one key per tool, so you can revoke one without breaking the others.
+            Pick the app a key is for, and every chat and install sent with it is filed under that app.
         </p>
 
         @if ($new = session('new_api_key'))
@@ -103,16 +104,29 @@
                 <input name="name" value="{{ old('name') }}" placeholder="Name, e.g. Website chatbot" maxlength="120" required class="field w-64" aria-label="Key name">
                 @error('name')<p class="mt-1 text-sm" style="color: var(--critical)">{{ $message }}</p>@enderror
             </div>
+            <select name="partner_app_id" class="field" aria-label="App this key is for">
+                <option value="">Not for one app</option>
+                @foreach ($apps as $app)<option value="{{ $app->id }}" @selected(old('partner_app_id') == $app->id)>For {{ $app->name }}</option>@endforeach
+            </select>
             <button class="btn btn-primary">Create key</button>
         </form>
 
         <div class="mt-4 overflow-x-auto">
             <table class="data-table">
-                <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+                <thead><tr><th>Name</th><th>App</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
                 <tbody>
                 @forelse ($apiKeys as $key)
                     <tr>
                         <td class="font-medium">{{ $key->name }}</td>
+                        <td>
+                            <form method="POST" action="{{ route('settings.api-keys.update', $key) }}">
+                                @csrf @method('PATCH')
+                                <select name="partner_app_id" class="field py-1 text-sm" aria-label="App for {{ $key->name }}" onchange="this.form.submit()">
+                                    <option value="">Not for one app</option>
+                                    @foreach ($apps as $app)<option value="{{ $app->id }}" @selected($key->partner_app_id === $app->id)>{{ $app->name }}</option>@endforeach
+                                </select>
+                            </form>
+                        </td>
                         <td class="num text-ink-2">{{ $key->prefix }}…</td>
                         <td class="whitespace-nowrap">{{ short_date($key->created_at) }}@if ($key->creator)<span class="text-xs text-muted"> · {{ $key->creator->name }}</span>@endif</td>
                         <td class="whitespace-nowrap">{{ $key->last_used_at?->diffForHumans() ?? 'Never' }}</td>
@@ -124,7 +138,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="text-ink-2">No keys yet.@if (config('support.api_token')) The <code>SUPPORT_API_TOKEN</code> in .env also works.@endif</td></tr>
+                    <tr><td colspan="6" class="text-ink-2">No keys yet.@if (config('support.api_token')) The <code>SUPPORT_API_TOKEN</code> in .env also works.@endif</td></tr>
                 @endforelse
                 </tbody>
             </table>

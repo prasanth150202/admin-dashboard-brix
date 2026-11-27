@@ -29,7 +29,7 @@ class SettingsController extends Controller
             'apiVersion' => config('partner.api_version'),
             'schedule' => config('partner.payout_schedule'),
             'backfillFrom' => config('partner.backfill_from'),
-            'apiKeys' => ApiKey::with('creator')->latest('id')->get(),
+            'apiKeys' => ApiKey::with(['creator', 'app'])->latest('id')->get(),
             'webhooks' => Webhook::withCount(['deliveries as failed_count' => fn ($q) => $q->where('status', 'failed')])->orderBy('name')->get(),
             'events' => Outbound::EVENTS,
             'deliveries' => OutboundDelivery::with('webhook')->latest('id')->limit(25)->get(),
@@ -56,12 +56,26 @@ class SettingsController extends Controller
     /** The plain key is flashed once for display; only its hash is stored. */
     public function storeApiKey(Request $request)
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'partner_app_id' => ['nullable', 'integer', 'exists:partner_apps,id'],
+        ]);
 
-        [$key, $token] = ApiKey::generate($data['name'], $request->user());
+        [$key, $token] = ApiKey::generate($data['name'], $request->user(), $data['partner_app_id'] ?? null);
 
         return redirect()->to(route('settings').'#api-keys')
             ->with('new_api_key', ['name' => $key->name, 'token' => $token]);
+    }
+
+    /** Which app a key belongs to: its chats and installs get that app. */
+    public function updateApiKey(Request $request, ApiKey $key)
+    {
+        $data = $request->validate(['partner_app_id' => ['nullable', 'integer', 'exists:partner_apps,id']]);
+        $key->update(['partner_app_id' => $data['partner_app_id'] ?? null]);
+
+        return redirect()->to(route('settings').'#api-keys')->with('status', $key->app
+            ? "“{$key->name}” now belongs to {$key->app->name}. Its chats and installs get that app."
+            : "“{$key->name}” isn't tied to an app any more.");
     }
 
     public function destroyApiKey(ApiKey $key)

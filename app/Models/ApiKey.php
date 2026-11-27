@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 
 class ApiKey extends Model
 {
-    protected $fillable = ['name', 'token_hash', 'prefix', 'created_by', 'last_used_at'];
+    protected $fillable = ['name', 'token_hash', 'prefix', 'partner_app_id', 'created_by', 'last_used_at'];
 
     protected function casts(): array
     {
@@ -20,8 +20,14 @@ class ApiKey extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** The app this key was made for, if any. */
+    public function app(): BelongsTo
+    {
+        return $this->belongsTo(PartnerApp::class, 'partner_app_id');
+    }
+
     /** @return array{0: self, 1: string} the stored key and the plain token (show it once) */
-    public static function generate(string $name, ?User $by = null): array
+    public static function generate(string $name, ?User $by = null, ?int $appId = null): array
     {
         $token = 'brix_'.Str::random(40);
 
@@ -29,6 +35,7 @@ class ApiKey extends Model
             'name' => $name,
             'token_hash' => hash('sha256', $token),
             'prefix' => substr($token, 0, 9),
+            'partner_app_id' => $appId,
             'created_by' => $by?->id,
         ]);
 
