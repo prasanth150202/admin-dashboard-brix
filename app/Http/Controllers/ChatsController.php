@@ -23,6 +23,18 @@ use Throwable;
  */
 class ChatsController extends Controller
 {
+    /** Up to 3 link buttons on a reply or quick reply. */
+    private const BUTTON_RULES = [
+        'buttons' => ['nullable', 'array', 'max:3'],
+        'buttons.*.label' => ['required', 'string', 'max:40'],
+        'buttons.*.url' => ['required', 'url:http,https', 'max:2000'],
+    ];
+
+    private static function cleanButtons(array $buttons): array
+    {
+        return collect($buttons)->map(fn ($b) => ['label' => trim($b['label']), 'url' => trim($b['url'])])->values()->all();
+    }
+
     private const FILTERS = ['waiting', 'active', 'ai', 'resolved', 'all'];
 
     public function index(Request $request)
@@ -32,7 +44,7 @@ class ChatsController extends Controller
             'apps' => PartnerApp::orderBy('name')->get(['id', 'name']),
             'users' => User::orderBy('name')->get(['id', 'name']),
             'statuses' => Ticket::STATUSES,
-            'quickReplies' => QuickReply::orderBy('position')->orderBy('id')->get(['id', 'title', 'body']),
+            'quickReplies' => QuickReply::orderBy('position')->orderBy('id')->get(['id', 'title', 'body', 'buttons']),
         ]);
     }
 
@@ -40,14 +52,14 @@ class ChatsController extends Controller
     {
         $reply = QuickReply::create($this->validateQuickReply($request) + ['position' => (int) QuickReply::max('position') + 1]);
 
-        return response()->json(['reply' => $reply->only('id', 'title', 'body')], 201);
+        return response()->json(['reply' => $reply->only('id', 'title', 'body', 'buttons')], 201);
     }
 
     public function updateQuickReply(Request $request, QuickReply $quickReply): JsonResponse
     {
         $quickReply->update($this->validateQuickReply($request));
 
-        return response()->json(['reply' => $quickReply->only('id', 'title', 'body')]);
+        return response()->json(['reply' => $quickReply->only('id', 'title', 'body', 'buttons')]);
     }
 
     public function destroyQuickReply(QuickReply $quickReply): JsonResponse
@@ -59,10 +71,14 @@ class ChatsController extends Controller
 
     private function validateQuickReply(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'title' => ['required', 'string', 'max:60'],
             'body' => ['required', 'string', 'max:5000'],
+            ...self::BUTTON_RULES,
         ]);
+        $data['buttons'] = self::cleanButtons($data['buttons'] ?? []) ?: null;
+
+        return $data;
     }
 
     public function feed(Request $request): JsonResponse
@@ -116,10 +132,11 @@ class ChatsController extends Controller
             'email' => ['nullable', 'boolean'],
             // The name the merchant sees on the reply; defaults to the teammate's own.
             'as' => ['nullable', 'string', 'max:80'],
+            ...self::BUTTON_RULES,
         ]);
         $internal = (bool) ($data['internal'] ?? false);
 
-        $message = $intake->addMessage($ticket, $data['body'], $request->user(), $internal, name: $internal ? null : ($data['as'] ?? null));
+        $message = $intake->addMessage($ticket, $data['body'], $request->user(), $internal, name: $internal ? null : ($data['as'] ?? null), buttons: self::cleanButtons($data['buttons'] ?? []));
         $emailed = false;
 
         // The reply reaches the app chat by webhook; email is optional, for a merchant who has left the app.
@@ -213,7 +230,7 @@ class ChatsController extends Controller
         $base = ['id' => $m->id, 'at' => $m->created_at?->toIso8601String()];
 
         if ($m->user_id) {
-            return [$base + ['key' => "m{$m->id}", 'kind' => $m->is_internal ? 'internal' : 'team', 'author' => $m->authorLabel(), 'body' => $m->body]];
+            return [$base + ['key' => "m{$m->id}", 'kind' => $m->is_internal ? 'internal' : 'team', 'author' => $m->authorLabel(), 'body' => $m->body, 'buttons' => $m->buttons ?? []]];
         }
         if ($m->sender) {
             return [$base + ['key' => "m{$m->id}", 'kind' => $m->sender === 'ai' ? 'ai' : 'note', 'author' => $m->authorLabel(), 'body' => $m->body]];

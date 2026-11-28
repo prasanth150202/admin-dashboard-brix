@@ -1,4 +1,8 @@
 {!! $reply->body !!}
+@foreach ($reply->buttons ?? [] as $button)
+
+{!! $button['label'] !!}: {!! $button['url'] !!}
+@endforeach
 
 --
 {!! $reply->user?->name !!}

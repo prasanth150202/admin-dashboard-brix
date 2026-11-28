@@ -32,6 +32,9 @@
                         <time class="text-xs text-muted" datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->format('M j, Y H:i') }}</time>
                     </header>
                     <div class="mt-2 whitespace-pre-line break-words text-sm">{{ $message->body }}</div>
+                    @foreach ($message->buttons ?? [] as $button)
+                        <a href="{{ $button['url'] }}" target="_blank" rel="noopener noreferrer" class="btn mt-2 mr-2 py-1 text-sm">{{ $button['label'] }} ↗</a>
+                    @endforeach
                 </article>
             @endforeach
 

@@ -5,8 +5,11 @@
         filter: 'active', q: '', chats: [], waiting: 0,
         current: selected, ticket: null, bubbles: [], after: 0,
         draft: '', internal: false, email: false, sending: false, error: '', loading: false,
+        buttons: [], // link buttons on the reply: [{ label, url }]
         replyAs: (() => { try { return localStorage.getItem('chats.replyAs') || @js(auth()->user()->name); } catch (e) { return @js(auth()->user()->name); } })(),
         saveReplyAs() { try { localStorage.setItem('chats.replyAs', this.replyAs.trim()); } catch (e) {} },
+
+        cleanButtons(list) { return list.map((b) => ({ label: b.label.trim(), url: b.url.trim() })).filter((b) => b.label && b.url); },
 
         // Quick replies: saved answers put into the box (not sent) so they can be edited first.
         quick: @js($quickReplies), managing: false, qForm: null,
@@ -18,15 +21,20 @@
                 .replaceAll('{agent}', this.replyAs.trim() || @js(auth()->user()->name));
             this.internal = false;
             this.draft = this.draft.trim() ? this.draft.trimEnd() + '\n\n' + text : text;
+            (q.buttons || []).forEach((b) => { if (this.buttons.length < 3) this.buttons.push({ ...b }); });
             this.$nextTick(() => { const c = this.$refs.composer; if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } });
         },
-        editQuick(q) { this.qForm = q ? { ...q } : { id: null, title: '', body: '' }; },
+        editQuick(q) {
+            const b = (q && q.buttons && q.buttons[0]) || { label: '', url: '' };
+            this.qForm = { id: q ? q.id : null, title: q ? q.title : '', body: q ? q.body : '', btnLabel: b.label, btnUrl: b.url };
+        },
         async saveQuick() {
             const f = this.qForm;
+            const data = { title: f.title, body: f.body, buttons: this.cleanButtons([{ label: f.btnLabel, url: f.btnUrl }]) };
             try {
                 const res = f.id
-                    ? await this.call('PATCH', @js(url('/chats/quick-replies')) + '/' + f.id, { title: f.title, body: f.body })
-                    : await this.call('POST', @js(route('chats.quick-replies.store')), { title: f.title, body: f.body });
+                    ? await this.call('PATCH', @js(url('/chats/quick-replies')) + '/' + f.id, data)
+                    : await this.call('POST', @js(route('chats.quick-replies.store')), data);
                 const i = this.quick.findIndex((q) => q.id === res.reply.id);
                 i >= 0 ? this.quick.splice(i, 1, res.reply) : this.quick.push(res.reply);
                 this.qForm = null;
@@ -95,8 +103,8 @@
             if (! body || this.sending) return;
             this.sending = true; this.error = '';
             try {
-                const res = await this.call('POST', @js(url('/chats')) + '/' + this.current + '/messages', { body, internal: this.internal, email: this.email, as: this.replyAs.trim() });
-                this.draft = ''; this.internal = false;
+                const res = await this.call('POST', @js(url('/chats')) + '/' + this.current + '/messages', { body, internal: this.internal, email: this.email, as: this.replyAs.trim(), buttons: this.internal ? [] : this.cleanButtons(this.buttons) });
+                this.draft = ''; this.internal = false; this.buttons = [];
                 this.add(res.bubbles);
                 this.$nextTick(() => this.scrollDown());
                 this.load();
@@ -235,6 +243,11 @@
                                              }"
                                              :style="b.kind === 'team' ? 'background: var(--accent); color: var(--accent-ink)' : (b.kind === 'internal' ? 'background: color-mix(in srgb, var(--warning) 22%, var(--surface)); border: 1px dashed var(--warning)' : '')"
                                              x-text="b.body"></div>
+                                        <div class="mt-1.5 flex flex-wrap justify-end gap-1.5" x-show="b.buttons && b.buttons.length">
+                                            <template x-for="(btn, j) in (b.buttons || [])" :key="j">
+                                                <a :href="btn.url" target="_blank" rel="noopener noreferrer" class="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium hover:bg-surface-2" x-text="btn.label + ' ↗'"></a>
+                                            </template>
+                                        </div>
                                         <div class="mt-0.5 px-1 text-[11px] text-muted" :class="(b.kind === 'team' || b.kind === 'internal') && 'text-right'" x-text="time(b.at)"></div>
                                     </div>
                                 </div>
@@ -264,7 +277,7 @@
                             <template x-for="q in quick" :key="q.id">
                                 <div class="flex items-start justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-surface-2">
                                     <div class="min-w-0">
-                                        <div class="text-sm font-medium" x-text="q.title"></div>
+                                        <div class="text-sm font-medium"><span x-text="q.title"></span><span x-show="q.buttons && q.buttons.length" class="ml-1 text-xs font-normal text-muted" x-text="'· button: ' + (q.buttons && q.buttons[0] ? q.buttons[0].label : '')"></span></div>
                                         <div class="truncate text-xs text-ink-2" x-text="q.body"></div>
                                     </div>
                                     <div class="flex shrink-0 gap-3 text-xs">
@@ -280,6 +293,10 @@
                                 <div class="grid gap-2">
                                     <input x-model="qForm.title" maxlength="60" placeholder="Button text, e.g. Fixed" class="field text-sm" aria-label="Quick reply button text">
                                     <textarea x-model="qForm.body" rows="3" maxlength="5000" placeholder="The message, e.g. Hi {name}, all fixed now!" class="field text-sm" aria-label="Quick reply message"></textarea>
+                                    <div class="flex flex-wrap gap-2">
+                                        <input x-model="qForm.btnLabel" maxlength="40" placeholder="Button text (optional), e.g. Schedule a call" class="field w-56 text-sm" aria-label="Quick reply button text on the message">
+                                        <input x-model="qForm.btnUrl" type="url" maxlength="2000" placeholder="Button link, e.g. https://calendly.com/…" class="field min-w-0 flex-1 text-sm" aria-label="Quick reply button link">
+                                    </div>
                                     <div class="flex gap-2">
                                         <button type="button" class="btn btn-primary py-1 text-xs" :disabled="! qForm.title.trim() || ! qForm.body.trim()" @click="saveQuick()">Save</button>
                                         <button type="button" class="btn py-1 text-xs" @click="qForm = null">Cancel</button>
@@ -296,7 +313,17 @@
                                   class="field min-h-[2.75rem] flex-1 resize-none" :style="internal && 'border-style: dashed; border-color: var(--warning)'" aria-label="Message"></textarea>
                         <button class="btn btn-primary" :disabled="sending || ! draft.trim()" x-text="sending ? 'Sending…' : (internal ? 'Add note' : 'Send')">Send</button>
                     </div>
+                    <div class="mt-2 grid gap-1.5" x-show="buttons.length && ! internal">
+                        <template x-for="(b, i) in buttons" :key="i">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input x-model="b.label" maxlength="40" placeholder="Button text, e.g. Schedule a call" class="field w-52 px-2 py-1 text-xs" aria-label="Button text">
+                                <input x-model="b.url" type="url" maxlength="2000" placeholder="https://calendly.com/…" class="field min-w-0 flex-1 px-2 py-1 text-xs" aria-label="Button link">
+                                <button type="button" class="text-xs text-ink-2 hover:text-ink" @click="buttons.splice(i, 1)" aria-label="Remove button">Remove</button>
+                            </div>
+                        </template>
+                    </div>
                     <div class="mt-2 flex flex-wrap items-center gap-4 text-xs text-ink-2">
+                        <button type="button" class="underline hover:text-ink" x-show="! internal && buttons.length < 3" @click="buttons.push({ label: '', url: '' })">+ Add button</button>
                         <label class="flex items-center gap-1.5" x-show="! internal">
                             Reply as
                             <input x-model="replyAs" @change="saveReplyAs()" maxlength="80" placeholder="Your name" class="field w-40 px-2 py-0.5 text-xs" aria-label="Name the merchant sees">

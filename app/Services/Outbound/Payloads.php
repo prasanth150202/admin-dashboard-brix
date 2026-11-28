@@ -67,6 +67,8 @@ class Payloads
             'from' => $message->user_id ? 'team' : ($message->sender ?: 'merchant'),
             'author' => ['name' => $message->author_name, 'email' => $message->author_email],
             'body' => $message->body,
+            // Link buttons to show under the message: [{label, url}].
+            'buttons' => $message->buttons ?? [],
             'created_at' => $message->created_at?->toIso8601String(),
         ];
     }

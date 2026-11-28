@@ -66,6 +66,7 @@ class TicketIntake
         ?string $email = null,
         ?string $messageId = null,
         ?string $sender = null,
+        array $buttons = [],
     ): TicketMessage {
         $sender = $by ? null : (in_array($sender, ['ai', 'system'], true) ? $sender : null);
         $message = $ticket->messages()->create([
@@ -74,6 +75,7 @@ class TicketIntake
             'author_name' => ($by ? (trim((string) $name) ?: $by->name) : null) ?? ($sender === 'ai' ? 'AI assistant' : ($sender === 'system' ? 'Note' : null)) ?? $name ?? $ticket->requester_name,
             'author_email' => $by?->email ?? self::normalizeEmail($email) ?? $ticket->requester_email,
             'body' => trim($body),
+            'buttons' => $by && ! $internal && $buttons ? array_values($buttons) : null,
             'is_internal' => $by !== null && $internal,
             'email_message_id' => $messageId,
         ]);

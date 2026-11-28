@@ -168,6 +168,31 @@ class ChatsTest extends TestCase
         $this->assertNull(\App\Models\QuickReply::find($id));
     }
 
+    public function test_replies_and_quick_replies_can_carry_link_buttons(): void
+    {
+        Http::fake();
+        Mail::fake();
+        Webhook::create(['name' => 'TryOn', 'url' => 'https://tryon.test/hook', 'secret' => 's', 'events' => ['ticket.replied']]);
+        $ticket = $this->chat();
+        $user = User::factory()->team()->create();
+        $calendly = ['label' => 'Schedule a call', 'url' => 'https://calendly.com/brix/onboarding'];
+
+        // A quick reply that brings its button along.
+        $this->actingAs($user)->postJson(route('chats.quick-replies.store'), ['title' => 'Onboarding call', 'body' => 'Book a call below.', 'buttons' => [$calendly]])
+            ->assertCreated()->assertJsonPath('reply.buttons.0.url', $calendly['url']);
+        $this->actingAs($user)->postJson(route('chats.quick-replies.store'), ['title' => 'Bad', 'body' => 'x', 'buttons' => [['label' => 'Go', 'url' => 'javascript:alert(1)']]])->assertUnprocessable();
+
+        // The reply keeps it: in the thread, in the webhook to the app, and in the email.
+        $this->actingAs($user)->postJson(route('chats.send', $ticket), ['body' => 'Book a call below.', 'buttons' => [$calendly], 'email' => true])
+            ->assertOk()->assertJsonPath('bubbles.0.buttons.0.label', 'Schedule a call');
+        $this->assertSame([$calendly], OutboundDelivery::where('event', 'ticket.replied')->sole()->payload['message']['buttons']);
+        Mail::assertSent(\App\Mail\TicketReply::class, fn ($m) => str_contains($m->render(), 'Schedule a call: https://calendly.com/brix/onboarding'));
+
+        // Notes never carry buttons; at most 3 per reply.
+        $this->actingAs($user)->postJson(route('chats.send', $ticket), ['body' => 'n', 'internal' => true, 'buttons' => [$calendly]])->assertJsonPath('bubbles.0.buttons', []);
+        $this->actingAs($user)->postJson(route('chats.send', $ticket), ['body' => 'x', 'buttons' => array_fill(0, 4, $calendly)])->assertUnprocessable();
+    }
+
     public function test_status_app_and_assignee_can_be_changed(): void
     {
         $ticket = $this->chat();
