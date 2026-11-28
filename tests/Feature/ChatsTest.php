@@ -193,6 +193,27 @@ class ChatsTest extends TestCase
         $this->actingAs($user)->postJson(route('chats.send', $ticket), ['body' => 'x', 'buttons' => array_fill(0, 4, $calendly)])->assertUnprocessable();
     }
 
+    public function test_an_earlier_chat_with_a_heading_is_split_and_not_waiting(): void
+    {
+        $ticket = app(TicketIntake::class)->open('chatbot', [
+            'message' => "Earlier chat from Brix TryOn Help & Support, started 2026-11-28 10:39 (BRIX AI was answering).\n\nMerchant: Yes\n\nBrix AI: How can I assist you today?",
+            'external_ref' => 'tryon-chat-7', 'email' => 'info@debele.shop', 'shop_domain' => '0mtkyg-qq',
+        ]);
+        $user = User::factory()->team()->create();
+
+        $feed = $this->actingAs($user)->getJson(route('chats.feed', ['ticket' => $ticket->id]));
+        $this->assertSame(
+            [['note', 'Earlier chat from Brix TryOn Help & Support, started 2026-11-28 10:39 (BRIX AI was answering).'], ['merchant', 'Yes'], ['ai', 'How can I assist you today?']],
+            collect($feed->json('thread.bubbles'))->map(fn ($b) => [$b['kind'], $b['body']])->all(),
+        );
+        $feed->assertJsonPath('chats.0.waiting', false)->assertJsonPath('chats.0.last_from', 'ai')
+            ->assertJsonPath('chats.0.preview', 'How can I assist you today?')->assertJsonPath('waiting', 0);
+
+        // A normal two-paragraph message stays one bubble.
+        $plain = app(TicketIntake::class)->open('chatbot', ['message' => "Hello there\n\nMy drawer is broken", 'external_ref' => 'x-1']);
+        $this->actingAs($user)->getJson(route('chats.feed', ['ticket' => $plain->id]))->assertJsonCount(1, 'thread.bubbles');
+    }
+
     public function test_status_app_and_assignee_can_be_changed(): void
     {
         $ticket = $this->chat();

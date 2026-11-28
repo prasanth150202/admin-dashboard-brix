@@ -182,8 +182,8 @@ class ChatsController extends Controller
             'app' => $t->app?->name,
             'status' => $t->status,
             'assignee' => $t->assignee?->name,
-            'preview' => $last ? Str::limit(Str::squish($this->lastLine($last)), 90) : '',
-            'last_from' => $last ? ($last->user_id ? 'team' : ($last->sender ?: 'merchant')) : null,
+            'preview' => $last ? Str::limit(Str::squish($this->lastBubble($last)['body'] ?? $last->body), 90) : '',
+            'last_from' => $last ? ['team' => 'team', 'internal' => 'team', 'ai' => 'ai'][$this->lastBubble($last)['kind'] ?? ''] ?? 'merchant' : null,
             'ai' => (bool) $t->ai_active,
             'at' => $t->last_activity_at?->toIso8601String(),
             'waiting' => $this->isWaiting($t),
@@ -195,14 +195,16 @@ class ChatsController extends Controller
     {
         $last = $t->lastPublicMessage;
 
-        return $t->status === 'open' && ! $t->ai_active && $last && ! $last->user_id && $last->sender !== 'ai';
+        // A chat whose last line is the AI's answer isn't waiting on the team; a hand-off note at the end is.
+        return $t->status === 'open' && ! $t->ai_active && $last && ! $last->user_id
+            && ! in_array($this->lastBubble($last)['kind'] ?? null, ['ai', 'team'], true);
     }
 
-    private function lastLine(TicketMessage $m): string
+    private function lastBubble(TicketMessage $m): ?array
     {
         $bubbles = $this->split($m, $this->teamNames());
 
-        return end($bubbles)['body'] ?? $m->body;
+        return $bubbles ? end($bubbles) : null;
     }
 
     /** The thread after message $after, as chat bubbles (a pasted transcript becomes one bubble per line). */
@@ -239,7 +241,8 @@ class ChatsController extends Controller
         $speaker = '/^(Merchant|BRIX AI|Brix AI|Note|'.implode('|', array_map(fn ($n) => preg_quote($n, '/'), $teamNames)).'): /u';
         $blocks = preg_split('/\R{2,}/u', trim($m->body));
 
-        if (! preg_match('/^(Merchant|BRIX AI|Brix AI|Note): /u', $blocks[0] ?? '')) {
+        $opens = fn (?string $b) => (bool) preg_match('/^(Merchant|BRIX AI|Brix AI|Note): /u', (string) $b);
+        if (! $opens($blocks[0] ?? null) && ! (count($blocks) > 1 && $opens($blocks[1]))) {
             return [$base + ['key' => "m{$m->id}", 'kind' => 'merchant', 'author' => $m->authorLabel(), 'body' => $m->body]];
         }
 
@@ -255,6 +258,9 @@ class ChatsController extends Controller
                 ];
             } elseif ($out) {
                 $out[count($out) - 1]['body'] .= "\n\n".$block;
+            } else {
+                // The heading an app puts above an earlier chat.
+                $out[] = $base + ['key' => "m{$m->id}-0", 'kind' => 'note', 'author' => '', 'body' => $block];
             }
         }
 
