@@ -71,7 +71,7 @@ class TicketIntake
         $message = $ticket->messages()->create([
             'user_id' => $by?->id,
             'sender' => $sender,
-            'author_name' => $by?->name ?? ($sender === 'ai' ? 'AI assistant' : ($sender === 'system' ? 'Note' : null)) ?? $name ?? $ticket->requester_name,
+            'author_name' => ($by ? (trim((string) $name) ?: $by->name) : null) ?? ($sender === 'ai' ? 'AI assistant' : ($sender === 'system' ? 'Note' : null)) ?? $name ?? $ticket->requester_name,
             'author_email' => $by?->email ?? self::normalizeEmail($email) ?? $ticket->requester_email,
             'body' => trim($body),
             'is_internal' => $by !== null && $internal,

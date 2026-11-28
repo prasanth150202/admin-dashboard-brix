@@ -5,6 +5,8 @@
         filter: 'active', q: '', chats: [], waiting: 0,
         current: selected, ticket: null, bubbles: [], after: 0,
         draft: '', internal: false, email: false, sending: false, error: '', loading: false,
+        replyAs: (() => { try { return localStorage.getItem('chats.replyAs') || @js(auth()->user()->name); } catch (e) { return @js(auth()->user()->name); } })(),
+        saveReplyAs() { try { localStorage.setItem('chats.replyAs', this.replyAs.trim()); } catch (e) {} },
 
         init() {
             this.load();
@@ -60,7 +62,7 @@
             if (! body || this.sending) return;
             this.sending = true; this.error = '';
             try {
-                const res = await this.call('POST', @js(url('/chats')) + '/' + this.current + '/messages', { body, internal: this.internal, email: this.email });
+                const res = await this.call('POST', @js(url('/chats')) + '/' + this.current + '/messages', { body, internal: this.internal, email: this.email, as: this.replyAs.trim() });
                 this.draft = ''; this.internal = false;
                 this.add(res.bubbles);
                 this.$nextTick(() => this.scrollDown());
@@ -217,7 +219,11 @@
                                   class="field min-h-[2.75rem] flex-1 resize-none" :style="internal && 'border-style: dashed; border-color: var(--warning)'" aria-label="Message"></textarea>
                         <button class="btn btn-primary" :disabled="sending || ! draft.trim()" x-text="sending ? 'Sending…' : (internal ? 'Add note' : 'Send')">Send</button>
                     </div>
-                    <div class="mt-2 flex flex-wrap gap-4 text-xs text-ink-2">
+                    <div class="mt-2 flex flex-wrap items-center gap-4 text-xs text-ink-2">
+                        <label class="flex items-center gap-1.5" x-show="! internal">
+                            Reply as
+                            <input x-model="replyAs" @change="saveReplyAs()" maxlength="80" placeholder="Your name" class="field w-40 px-2 py-0.5 text-xs" aria-label="Name the merchant sees">
+                        </label>
                         <label class="flex items-center gap-1.5"><input type="checkbox" x-model="internal"> Internal note</label>
                         <label class="flex items-center gap-1.5" x-show="! internal && ticket && ticket.email"><input type="checkbox" x-model="email"> Also email the merchant</label>
                     </div>

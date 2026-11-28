@@ -83,10 +83,12 @@ class ChatsController extends Controller
             'body' => ['required', 'string', 'max:20000'],
             'internal' => ['nullable', 'boolean'],
             'email' => ['nullable', 'boolean'],
+            // The name the merchant sees on the reply; defaults to the teammate's own.
+            'as' => ['nullable', 'string', 'max:80'],
         ]);
         $internal = (bool) ($data['internal'] ?? false);
 
-        $message = $intake->addMessage($ticket, $data['body'], $request->user(), $internal);
+        $message = $intake->addMessage($ticket, $data['body'], $request->user(), $internal, name: $internal ? null : ($data['as'] ?? null));
         $emailed = false;
 
         // The reply reaches the app chat by webhook; email is optional, for a merchant who has left the app.

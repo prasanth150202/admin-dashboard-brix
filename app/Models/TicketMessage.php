@@ -31,6 +31,7 @@ class TicketMessage extends Model
 
     public function authorLabel(): string
     {
-        return $this->user?->name ?? $this->author_name ?? $this->author_email ?? 'Merchant';
+        // A teammate may have replied under another name (Chats → "Reply as"); that's what the merchant saw.
+        return $this->author_name ?? $this->user?->name ?? $this->author_email ?? 'Merchant';
     }
 }

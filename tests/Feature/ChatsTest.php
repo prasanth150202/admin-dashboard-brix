@@ -133,6 +133,24 @@ class ChatsTest extends TestCase
         $this->actingAs($admin)->get(route('settings'))->assertOk()->assertSee('Cart Ninja');
     }
 
+    public function test_a_reply_can_go_out_under_another_name(): void
+    {
+        Http::fake();
+        Webhook::create(['name' => 'Cart Ninja', 'url' => 'https://cart.test/hook', 'secret' => 's', 'events' => ['ticket.replied']]);
+        $ticket = $this->chat();
+        $user = User::factory()->team()->create(['name' => 'Priya']);
+
+        $this->actingAs($user)->postJson(route('chats.send', $ticket), ['body' => 'Fixed it', 'as' => 'Brix Support'])
+            ->assertOk()->assertJsonPath('bubbles.0.author', 'Brix Support');
+        // The app gets that name, and the reply is still Priya's.
+        $this->assertSame('Brix Support', OutboundDelivery::where('event', 'ticket.replied')->sole()->payload['message']['author']['name']);
+        $this->assertSame($user->id, \App\Models\TicketMessage::where("ticket_id", $ticket->id)->orderByDesc("id")->value("user_id"));
+
+        // Empty means her own name; internal notes always carry her own name.
+        $this->actingAs($user)->postJson(route('chats.send', $ticket), ['body' => 'Hi', 'as' => ' '])->assertJsonPath('bubbles.0.author', 'Priya');
+        $this->actingAs($user)->postJson(route('chats.send', $ticket), ['body' => 'Note', 'internal' => true, 'as' => 'Brix Support'])->assertJsonPath('bubbles.0.author', 'Priya');
+    }
+
     public function test_status_app_and_assignee_can_be_changed(): void
     {
         $ticket = $this->chat();
