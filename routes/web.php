@@ -42,7 +42,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/chats', [ChatsController::class, 'index'])->name('chats.index');
     Route::get('/chats/feed', [ChatsController::class, 'feed'])->name('chats.feed');
     Route::post('/chats/{ticket}/messages', [ChatsController::class, 'send'])->name('chats.send')->middleware('throttle:60,1');
-    Route::patch('/chats/{ticket}', [ChatsController::class, 'update'])->name('chats.update');
+    Route::patch('/chats/{ticket}', [ChatsController::class, 'update'])->name('chats.update')->whereNumber('ticket');
+    Route::post('/chats/quick-replies', [ChatsController::class, 'storeQuickReply'])->name('chats.quick-replies.store');
+    Route::patch('/chats/quick-replies/{quickReply}', [ChatsController::class, 'updateQuickReply'])->name('chats.quick-replies.update');
+    Route::delete('/chats/quick-replies/{quickReply}', [ChatsController::class, 'destroyQuickReply'])->name('chats.quick-replies.destroy');
 
     Route::get('/setups', [SetupsController::class, 'index'])->name('setups.index');
     Route::get('/setups/new', [SetupsController::class, 'create'])->name('setups.create');

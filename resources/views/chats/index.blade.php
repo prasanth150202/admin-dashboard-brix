@@ -8,6 +8,39 @@
         replyAs: (() => { try { return localStorage.getItem('chats.replyAs') || @js(auth()->user()->name); } catch (e) { return @js(auth()->user()->name); } })(),
         saveReplyAs() { try { localStorage.setItem('chats.replyAs', this.replyAs.trim()); } catch (e) {} },
 
+        // Quick replies: saved answers put into the box (not sent) so they can be edited first.
+        quick: @js($quickReplies), managing: false, qForm: null,
+        useQuick(q) {
+            const who = this.ticket && this.ticket.who && ! this.ticket.who.includes('@') ? this.ticket.who.trim().split(/\s+/)[0] : 'there';
+            const text = q.body
+                .replaceAll('{name}', who.charAt(0).toUpperCase() + who.slice(1).toLowerCase())
+                .replaceAll('{store}', this.ticket ? this.ticket.title : 'your store')
+                .replaceAll('{agent}', this.replyAs.trim() || @js(auth()->user()->name));
+            this.internal = false;
+            this.draft = this.draft.trim() ? this.draft.trimEnd() + '\n\n' + text : text;
+            this.$nextTick(() => { const c = this.$refs.composer; if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } });
+        },
+        editQuick(q) { this.qForm = q ? { ...q } : { id: null, title: '', body: '' }; },
+        async saveQuick() {
+            const f = this.qForm;
+            try {
+                const res = f.id
+                    ? await this.call('PATCH', @js(url('/chats/quick-replies')) + '/' + f.id, { title: f.title, body: f.body })
+                    : await this.call('POST', @js(route('chats.quick-replies.store')), { title: f.title, body: f.body });
+                const i = this.quick.findIndex((q) => q.id === res.reply.id);
+                i >= 0 ? this.quick.splice(i, 1, res.reply) : this.quick.push(res.reply);
+                this.qForm = null;
+            } catch (e) { this.error = e.message; }
+        },
+        async deleteQuick(q) {
+            if (! confirm(`Delete the “${q.title}” quick reply for everyone?`)) return;
+            try {
+                await this.call('DELETE', @js(url('/chats/quick-replies')) + '/' + q.id, {});
+                this.quick = this.quick.filter((x) => x.id !== q.id);
+                this.qForm = null;
+            } catch (e) { this.error = e.message; }
+        },
+
         init() {
             this.load();
             setInterval(() => { if (! document.hidden) this.load(); }, 4000);
@@ -118,7 +151,7 @@
                 <span x-show="waiting" style="display: none" class="rounded-full px-2 py-0.5 text-xs font-medium" style="background: var(--accent); color: var(--accent-ink)" x-text="waiting + ' waiting'"></span>
             </div>
             <input type="search" x-model.debounce.300ms="q" @input.debounce.300ms="load()" placeholder="Search store, name, email" class="field mt-2 w-full" aria-label="Search chats">
-            <div class="mt-2 flex gap-1 text-sm">
+            <div class="mt-2 flex gap-1 overflow-x-auto whitespace-nowrap text-sm">
                 @foreach (['active' => 'Open', 'waiting' => 'Needs reply', 'ai' => 'AI', 'resolved' => 'Resolved', 'all' => 'All'] as $value => $label)
                     <button type="button" class="rounded-md px-2 py-1" :class="filter === '{{ $value }}' ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:text-ink'" @click="filter = '{{ $value }}'; load()">{{ $label }}</button>
                 @endforeach
@@ -212,6 +245,50 @@
 
                 <form class="border-t border-line p-3" @submit.prevent="send()">
                     <p x-show="error" x-text="error" class="mb-2 text-sm" style="color: var(--critical)"></p>
+
+                    {{-- Quick replies --}}
+                    <div class="mb-2 flex items-center gap-1.5 overflow-x-auto pb-1" x-show="! managing">
+                        <template x-for="q in quick" :key="q.id">
+                            <button type="button" class="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs hover:bg-surface-2" :title="q.body" @click="useQuick(q)" x-text="q.title"></button>
+                        </template>
+                        <button type="button" class="shrink-0 px-2 py-1 text-xs text-ink-2 underline hover:text-ink" @click="managing = true; qForm = null" x-text="quick.length ? 'Edit' : '+ Add quick reply'"></button>
+                    </div>
+
+                    <div x-show="managing" style="display: none" class="mb-3 rounded-lg border border-line p-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-sm font-medium">Quick replies</span>
+                            <button type="button" class="text-xs text-ink-2 hover:text-ink" @click="managing = false; qForm = null">Done</button>
+                        </div>
+                        <p class="mt-1 text-xs text-muted">Shared with the whole team. <code>{name}</code> = the merchant's first name, <code>{store}</code> = the store, <code>{agent}</code> = your Reply as name.</p>
+                        <div class="mt-2 max-h-48 space-y-1 overflow-y-auto" x-show="! qForm">
+                            <template x-for="q in quick" :key="q.id">
+                                <div class="flex items-start justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-surface-2">
+                                    <div class="min-w-0">
+                                        <div class="text-sm font-medium" x-text="q.title"></div>
+                                        <div class="truncate text-xs text-ink-2" x-text="q.body"></div>
+                                    </div>
+                                    <div class="flex shrink-0 gap-3 text-xs">
+                                        <button type="button" class="text-ink-2 hover:text-ink" @click="editQuick(q)">Edit</button>
+                                        <button type="button" class="text-ink-2 hover:text-ink" @click="deleteQuick(q)">Delete</button>
+                                    </div>
+                                </div>
+                            </template>
+                            <button type="button" class="btn mt-1 py-1 text-xs" @click="editQuick(null)">+ New quick reply</button>
+                        </div>
+                        <div class="mt-2 grid gap-2" x-show="qForm">
+                            <template x-if="qForm">
+                                <div class="grid gap-2">
+                                    <input x-model="qForm.title" maxlength="60" placeholder="Button text, e.g. Fixed" class="field text-sm" aria-label="Quick reply button text">
+                                    <textarea x-model="qForm.body" rows="3" maxlength="5000" placeholder="The message, e.g. Hi {name}, all fixed now!" class="field text-sm" aria-label="Quick reply message"></textarea>
+                                    <div class="flex gap-2">
+                                        <button type="button" class="btn btn-primary py-1 text-xs" :disabled="! qForm.title.trim() || ! qForm.body.trim()" @click="saveQuick()">Save</button>
+                                        <button type="button" class="btn py-1 text-xs" @click="qForm = null">Cancel</button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
                     <div class="flex items-end gap-2">
                         <textarea x-ref="composer" x-model="draft" rows="2" maxlength="20000"
                                   @keydown.enter="if (! $event.shiftKey) { $event.preventDefault(); send(); }"

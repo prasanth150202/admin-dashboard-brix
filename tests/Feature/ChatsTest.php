@@ -151,6 +151,23 @@ class ChatsTest extends TestCase
         $this->actingAs($user)->postJson(route('chats.send', $ticket), ['body' => 'Note', 'internal' => true, 'as' => 'Brix Support'])->assertJsonPath('bubbles.0.author', 'Priya');
     }
 
+    public function test_the_team_shares_quick_replies(): void
+    {
+        $user = User::factory()->team()->create();
+
+        // Starter replies come with the migration and show on the page.
+        $this->actingAs($user)->get(route('chats.index'))->assertOk()->assertSee('Need access')->assertSee('Hi {name}', false);
+
+        $id = $this->actingAs($user)->postJson(route('chats.quick-replies.store'), ['title' => 'Refund', 'body' => 'Hi {name}, the refund is on its way.'])
+            ->assertCreated()->assertJsonPath('reply.title', 'Refund')->json('reply.id');
+        $this->actingAs($user)->patchJson(route('chats.quick-replies.update', $id), ['title' => 'Refunded', 'body' => 'Done, {name}!'])->assertOk();
+        $this->assertSame(['Refunded', 'Done, {name}!'], array_values(\App\Models\QuickReply::find($id)->only('title', 'body')));
+
+        $this->actingAs($user)->postJson(route('chats.quick-replies.store'), ['title' => '', 'body' => 'x'])->assertUnprocessable();
+        $this->actingAs($user)->deleteJson(route('chats.quick-replies.destroy', $id))->assertOk();
+        $this->assertNull(\App\Models\QuickReply::find($id));
+    }
+
     public function test_status_app_and_assignee_can_be_changed(): void
     {
         $ticket = $this->chat();

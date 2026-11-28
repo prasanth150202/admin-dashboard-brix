@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\TicketReply;
 use App\Models\PartnerApp;
+use App\Models\QuickReply;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
@@ -31,6 +32,36 @@ class ChatsController extends Controller
             'apps' => PartnerApp::orderBy('name')->get(['id', 'name']),
             'users' => User::orderBy('name')->get(['id', 'name']),
             'statuses' => Ticket::STATUSES,
+            'quickReplies' => QuickReply::orderBy('position')->orderBy('id')->get(['id', 'title', 'body']),
+        ]);
+    }
+
+    public function storeQuickReply(Request $request): JsonResponse
+    {
+        $reply = QuickReply::create($this->validateQuickReply($request) + ['position' => (int) QuickReply::max('position') + 1]);
+
+        return response()->json(['reply' => $reply->only('id', 'title', 'body')], 201);
+    }
+
+    public function updateQuickReply(Request $request, QuickReply $quickReply): JsonResponse
+    {
+        $quickReply->update($this->validateQuickReply($request));
+
+        return response()->json(['reply' => $quickReply->only('id', 'title', 'body')]);
+    }
+
+    public function destroyQuickReply(QuickReply $quickReply): JsonResponse
+    {
+        $quickReply->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function validateQuickReply(Request $request): array
+    {
+        return $request->validate([
+            'title' => ['required', 'string', 'max:60'],
+            'body' => ['required', 'string', 'max:5000'],
         ]);
     }
 
