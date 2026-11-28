@@ -231,14 +231,14 @@
                             </template>
 
                             <template x-if="b.kind !== 'note'">
-                                <div class="flex" :class="b.kind === 'team' || b.kind === 'internal' ? 'justify-end' : 'justify-start'">
+                                <div class="flex" :class="b.kind !== 'merchant' ? 'justify-end' : 'justify-start'">
                                     <div class="max-w-[78%]">
-                                        <div class="mb-0.5 px-1 text-xs text-muted" :class="(b.kind === 'team' || b.kind === 'internal') && 'text-right'"
+                                        <div class="mb-0.5 px-1 text-xs text-muted" :class="b.kind !== 'merchant' && 'text-right'"
                                              x-text="b.kind === 'ai' ? 'AI assistant' : (b.kind === 'internal' ? 'Internal note · ' + b.author : b.author)"></div>
                                         <div class="whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm"
                                              :class="{
                                                  'rounded-bl-md bg-surface': b.kind === 'merchant',
-                                                 'rounded-bl-md border border-line bg-surface text-ink-2': b.kind === 'ai',
+                                                 'rounded-br-md border border-line bg-surface text-ink-2': b.kind === 'ai',
                                                  'rounded-br-md': b.kind === 'team' || b.kind === 'internal',
                                              }"
                                              :style="b.kind === 'team' ? 'background: var(--accent); color: var(--accent-ink)' : (b.kind === 'internal' ? 'background: color-mix(in srgb, var(--warning) 22%, var(--surface)); border: 1px dashed var(--warning)' : '')"
@@ -248,7 +248,7 @@
                                                 <a :href="btn.url" target="_blank" rel="noopener noreferrer" class="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium hover:bg-surface-2" x-text="btn.label + ' ↗'"></a>
                                             </template>
                                         </div>
-                                        <div class="mt-0.5 px-1 text-[11px] text-muted" :class="(b.kind === 'team' || b.kind === 'internal') && 'text-right'" x-text="time(b.at)"></div>
+                                        <div class="mt-0.5 px-1 text-[11px] text-muted" :class="b.kind !== 'merchant' && 'text-right'" x-text="time(b.at)"></div>
                                     </div>
                                 </div>
                             </template>
