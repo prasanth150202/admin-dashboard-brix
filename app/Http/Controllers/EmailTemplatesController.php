@@ -8,6 +8,7 @@ use App\Services\Automation\TemplateRenderer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -70,12 +71,21 @@ class EmailTemplatesController extends Controller
         return back()->with('status', "Test email sent to {$to}. Nothing went to any store.");
     }
 
+    /** The editor sends HTML; it is cleaned here and the plain-text version is made from it. */
     private function validated(Request $request, ?EmailTemplate $template = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:190', Rule::unique('email_templates', 'name')->ignore($template?->id)],
             'subject' => ['required', 'string', 'max:190'],
-            'body' => ['required', 'string', 'max:20000'],
+            'body_html' => ['required', 'string', 'max:100000'],
         ]);
+
+        $html = TemplateRenderer::sanitize($data['body_html']);
+        $text = TemplateRenderer::htmlToText($html);
+        if ($text === '' && ! str_contains($html, '<img')) {
+            throw ValidationException::withMessages(['body_html' => 'The message is empty.']);
+        }
+
+        return ['name' => $data['name'], 'subject' => $data['subject'], 'body_html' => $html, 'body' => $text];
     }
 }
