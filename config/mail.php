@@ -75,6 +75,12 @@ return [
             'transport' => 'brevo',
         ],
 
+        // Email templates and automations: their own Brevo key, not the support mail (see config/automations.php).
+        'automation' => [
+            'transport' => 'brevo',
+            'key' => env('AUTOMATION_BREVO_API_KEY'),
+        ],
+
         'log' => [
             'transport' => 'log',
             'channel' => env('MAIL_LOG_CHANNEL'),

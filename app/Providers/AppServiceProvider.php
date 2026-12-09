@@ -25,7 +25,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         ModelEvents::register();
-        Mail::extend('brevo', fn () => new BrevoTransport((string) config('services.brevo.key')));
+        // A mailer may carry its own 'key'; the plain "brevo" mailer keeps using BREVO_API_KEY.
+        Mail::extend('brevo', fn (array $config) => new BrevoTransport((string) ($config['key'] ?? config('services.brevo.key'))));
 
         Gate::define('admin', fn (User $user) => $user->isAdmin());
         Gate::define('request-features', fn (User $user) => $user->canRequestFeatures());

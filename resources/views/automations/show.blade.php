@@ -14,6 +14,11 @@
     @if ($errors->any())
         <div class="card mt-4 px-4 py-3 text-sm" role="alert">{{ $errors->first() }}</div>
     @endif
+    @if ($missing = \App\Services\Automation\Automations::missingSettings())
+        <div class="card mt-4 px-4 py-3 text-sm" role="status">
+            <b>These emails use their own mail account, and it isn't set up yet.</b> Add {{ implode(' and ', $missing) }} to <code>.env</code> on the server. Until then nothing is sent and due emails wait in the queue.
+        </div>
+    @endif
 
     <form method="POST" action="{{ route('automations.update', $automation) }}" class="card mt-5 max-w-3xl p-4">
         @csrf @method('PUT')

@@ -120,6 +120,11 @@ Artisan::command('welcome:send {--app= : App name, Partner app ID or id (require
     }
 
     $send = (bool) $this->option('send');
+    if ($send && ($missing = Automations::missingSettings())) {
+        $this->error('Automation emails are not set up yet. Add '.implode(' and ', $missing).' to .env (see config/automations.php).');
+
+        return 1;
+    }
     $limit = max(0, (int) $this->option('limit'));
     $sent = $skipped = $failed = 0;
     $seen = [];
@@ -185,6 +190,9 @@ Artisan::command('outbound:prune {--days=30}', function () {
 Artisan::command('automations:run {--limit=100}', function () {
     $r = app(Automations::class)->runDue(max(1, (int) $this->option('limit')));
     $this->info("Automation emails: sent {$r['sent']}, skipped {$r['skipped']}, failed {$r['failed']}.");
+    if ($missing = Automations::missingSettings()) {
+        $this->warn('Not set up, so due emails are waiting: add '.implode(' and ', $missing).' to .env.');
+    }
 })->purpose('Send the automation emails that are due');
 
 Schedule::command('automations:run')->everyMinute()->withoutOverlapping(10);

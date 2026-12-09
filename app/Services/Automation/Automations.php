@@ -46,6 +46,11 @@ class Automations
     {
         $count = ['sent' => 0, 'skipped' => 0, 'failed' => 0];
 
+        // Not set up yet: leave everything waiting rather than failing it.
+        if (self::missingSettings()) {
+            return $count;
+        }
+
         $due = AutomationRun::with(['step.template', 'step.automation', 'shop'])
             ->where('status', 'pending')->where('run_at', '<=', now())
             ->orderBy('run_at')->limit($limit)->get();
@@ -113,15 +118,33 @@ class Automations
         return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
     }
 
+    /** What is still missing in .env before these emails can go out (empty = ready). @return list<string> */
+    public static function missingSettings(): array
+    {
+        $missing = [];
+        if (config('automations.mailer') === 'automation' && ! trim((string) config('mail.mailers.automation.key'))) {
+            $missing[] = 'AUTOMATION_BREVO_API_KEY';
+        }
+        if (! filter_var((string) config('automations.from_address'), FILTER_VALIDATE_EMAIL)) {
+            $missing[] = 'AUTOMATION_FROM_ADDRESS';
+        }
+
+        return $missing;
+    }
+
+    /** Sends with the automation mail account only, never the support mail settings. */
     public static function deliver(string $to, string $subject, string $text, string $html): void
     {
-        $replyTo = config('support.address');
+        if ($missing = self::missingSettings()) {
+            throw new \RuntimeException('Automation emails are not set up yet. Add '.implode(' and ', $missing).' to .env.');
+        }
 
-        Mail::send([], [], function ($message) use ($to, $subject, $text, $html, $replyTo) {
-            $message->to($to)->subject($subject)->text($text)->html($html);
-            if ($replyTo) {
-                $message->replyTo($replyTo, 'Team BRIX');
-            }
+        $from = (string) config('automations.from_address');
+        $name = (string) config('automations.from_name');
+        $replyTo = config('automations.reply_to') ?: $from;
+
+        Mail::mailer(config('automations.mailer'))->send([], [], function ($message) use ($to, $subject, $text, $html, $from, $name, $replyTo) {
+            $message->from($from, $name)->to($to)->subject($subject)->text($text)->html($html)->replyTo($replyTo, $name);
         });
     }
 }
