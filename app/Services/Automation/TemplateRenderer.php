@@ -22,6 +22,7 @@ class TemplateRenderer
         'owner_name' => 'The owner’s name (or “there” if unknown)',
         'shop_domain' => 'The store’s .myshopify.com address',
         'app_name' => 'The app they installed',
+        'unsubscribe_url' => 'A link that opens an email to us asking to stop these emails',
     ];
 
     public const SAMPLE = [
@@ -29,6 +30,7 @@ class TemplateRenderer
         'owner_name' => 'Priya',
         'shop_domain' => 'rose-and-co.myshopify.com',
         'app_name' => 'BRIX Convert',
+        'unsubscribe_url' => 'mailto:hello@example.com?subject=Unsubscribe',
     ];
 
     /** @return array<string,string> */
@@ -39,6 +41,8 @@ class TemplateRenderer
             'owner_name' => trim((string) $shop->owner_name) ?: 'there',
             'shop_domain' => (string) $shop->myshopify_domain,
             'app_name' => $app?->name ?? '',
+            // There is no unsubscribe page: the link opens a reply to the sender asking to stop.
+            'unsubscribe_url' => 'mailto:'.(config('automations.reply_to') ?: config('automations.from_address')).'?subject=Unsubscribe',
         ];
     }
 
@@ -66,6 +70,9 @@ class TemplateRenderer
     /** Same, for HTML: the store's details are escaped so a store name can't break the email. */
     public static function fillHtml(string $html, array $values): string
     {
+        // Cleaning the HTML turns {{name}} inside a link into %7B%7Bname%7D%7D; turn it back so links can use them.
+        $html = preg_replace('/%7B%7B(\w+)%7D%7D/i', '{{$1}}', $html);
+
         return self::fill($html, array_map(fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'), $values));
     }
 
@@ -144,7 +151,7 @@ class TemplateRenderer
 
         $text = preg_replace(['~<br\s*/?>~i', '~<li\b[^>]*>~i', '~</(p|div|h[1-6]|ul|ol|tr|table)>~i', '~</li>~i'], ["\n", '- ', "\n\n", "\n"], $text);
         $text = html_entity_decode(strip_tags($text), ENT_QUOTES, 'UTF-8');
-        $text = preg_replace(["/[ \t]+\n/", "/\n{3,}/"], ["\n", "\n\n"], str_replace("\xC2\xA0", ' ', $text));
+        $text = preg_replace(["/^[ \t]+/m", "/[ \t]+\n/", "/\n{3,}/"], ['', "\n", "\n\n"], str_replace("\xC2\xA0", ' ', $text));
 
         return trim($text);
     }
