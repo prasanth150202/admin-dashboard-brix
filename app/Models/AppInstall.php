@@ -17,7 +17,7 @@ class AppInstall extends Model
     protected $fillable = [
         'partner_app_id', 'shop_id', 'status', 'first_installed_at', 'last_installed_at',
         'uninstalled_at', 'install_count', 'uninstall_reason', 'plan_name', 'plan_amount',
-        'plan_currency', 'plan_test', 'plan_status', 'plan_billing_on', 'lifetime_net',
+        'plan_currency', 'plan_test', 'plan_status', 'plan_billing_on', 'lifetime_net', 'welcome_sent_at',
     ];
 
     protected function casts(): array
@@ -27,6 +27,7 @@ class AppInstall extends Model
             'last_installed_at' => 'datetime',
             'uninstalled_at' => 'datetime',
             'plan_billing_on' => 'datetime',
+            'welcome_sent_at' => 'datetime',
             'plan_amount' => 'decimal:2',
             'plan_test' => 'boolean',
             'lifetime_net' => 'decimal:2',

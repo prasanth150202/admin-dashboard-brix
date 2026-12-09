@@ -1,7 +1,12 @@
 <?php
 
+use App\Mail\WelcomeOnboarding;
+use App\Models\AppInstall;
 use App\Models\OutboundDelivery;
+use App\Models\PartnerApp;
+use App\Models\Shop;
 use App\Models\Transaction;
+use Illuminate\Support\Facades\Mail;
 use App\Services\Outbound\Outbound;
 use App\Models\User;
 use App\Services\Partner\PayoutPeriod;
@@ -88,6 +93,78 @@ Artisan::command('outbound:send', function (Outbound $outbound) {
     $tried = $outbound->sendDue(200);
     $this->info("Tried {$tried} deliveries.");
 })->purpose('Send queued webhooks and Brevo updates, retrying failed ones');
+
+Artisan::command('welcome:send {--app= : App name, Partner app ID or id (required)} {--send : Really send. Without it this is a dry run} {--limit=0 : Stop after this many emails (0 = all)} {--include-test : Also email test/development stores}', function () {
+    $ref = trim((string) $this->option('app'));
+    if ($ref === '') {
+        $this->error('Say which app with --app="<name or Partner app ID>".');
+
+        return 1;
+    }
+
+    $app = PartnerApp::where('partner_app_id', $ref)->orWhere('name', $ref)->when(ctype_digit($ref), fn ($q) => $q->orWhere('id', (int) $ref))->first();
+    if (! $app) {
+        $this->error("No app matches \"{$ref}\".");
+
+        return 1;
+    }
+
+    $send = (bool) $this->option('send');
+    $limit = max(0, (int) $this->option('limit'));
+    $sent = $skipped = $failed = 0;
+    $seen = [];
+
+    $installs = AppInstall::with('shop')
+        ->where('partner_app_id', $app->id)
+        ->where('status', AppInstall::STATUS_INSTALLED)
+        ->whereNull('welcome_sent_at')
+        ->orderBy('id')
+        ->get();
+
+    $this->info(($send ? 'SENDING' : 'DRY RUN (nothing is sent)')." — {$installs->count()} installed stores of \"{$app->name}\" have not had the welcome email.");
+
+    foreach ($installs as $install) {
+        $shop = $install->shop;
+        $email = strtolower(trim((string) ($shop?->contact_email ?: $shop?->email)));
+        $kind = $shop?->kind_override ?: $shop?->kind;
+
+        if (! $shop || ! filter_var($email, FILTER_VALIDATE_EMAIL)
+            || ($kind === Shop::KIND_TEST && ! $this->option('include-test'))
+            || isset($seen[$email])) {
+            $skipped++;
+
+            continue;
+        }
+        $seen[$email] = true;
+
+        if ($limit && $sent >= $limit) {
+            break;
+        }
+
+        if (! $send) {
+            $this->line("  would send to {$email}  ({$shop->displayName()})");
+            $sent++;
+
+            continue;
+        }
+
+        try {
+            Mail::to($email)->send(new WelcomeOnboarding);
+            $install->forceFill(['welcome_sent_at' => now()])->save();
+            $sent++;
+            $this->line("  sent to {$email}");
+            usleep(300000);
+        } catch (Throwable $e) {
+            report($e);
+            $failed++;
+            $this->error("  failed for {$email}: {$e->getMessage()}");
+        }
+    }
+
+    $this->info(($send ? 'Sent' : 'Would send')." {$sent}, skipped {$skipped} (no valid email, test store or duplicate), failed {$failed}.");
+
+    return $failed ? 1 : 0;
+})->purpose('One-time BRIX Convert welcome email to stores that already installed (dry run unless --send)');
 
 Artisan::command('outbound:prune {--days=30}', function () {
     $deleted = OutboundDelivery::where('status', 'sent')->where('sent_at', '<', now()->subDays((int) $this->option('days')))->delete();
