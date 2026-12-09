@@ -1,7 +1,9 @@
 <?php
 
-use App\Mail\WelcomeOnboarding;
 use App\Models\AppInstall;
+use App\Models\EmailTemplate;
+use App\Services\Automation\Automations;
+use App\Services\Automation\TemplateRenderer;
 use App\Models\OutboundDelivery;
 use App\Models\PartnerApp;
 use App\Models\Shop;
@@ -109,6 +111,14 @@ Artisan::command('welcome:send {--app= : App name, Partner app ID or id (require
         return 1;
     }
 
+    // The text comes from Email templates in the dashboard, so edits there apply here too.
+    $template = EmailTemplate::where('name', 'Welcome to BRIX Convert')->first();
+    if (! $template) {
+        $this->error('The template "Welcome to BRIX Convert" is missing. Run php artisan migrate, or create it under Email templates.');
+
+        return 1;
+    }
+
     $send = (bool) $this->option('send');
     $limit = max(0, (int) $this->option('limit'));
     $sent = $skipped = $failed = 0;
@@ -149,7 +159,8 @@ Artisan::command('welcome:send {--app= : App name, Partner app ID or id (require
         }
 
         try {
-            Mail::to($email)->send(new WelcomeOnboarding);
+            $mail = TemplateRenderer::render($template, TemplateRenderer::valuesFor($shop, $app));
+            Automations::deliver($email, $mail['subject'], $mail['text'], $mail['html']);
             $install->forceFill(['welcome_sent_at' => now()])->save();
             $sent++;
             $this->line("  sent to {$email}");
@@ -171,6 +182,12 @@ Artisan::command('outbound:prune {--days=30}', function () {
     $this->info("Deleted {$deleted} old deliveries.");
 })->purpose('Delete sent webhook and Brevo deliveries older than --days');
 
+Artisan::command('automations:run {--limit=100}', function () {
+    $r = app(Automations::class)->runDue(max(1, (int) $this->option('limit')));
+    $this->info("Automation emails: sent {$r['sent']}, skipped {$r['skipped']}, failed {$r['failed']}.");
+})->purpose('Send the automation emails that are due');
+
+Schedule::command('automations:run')->everyMinute()->withoutOverlapping(10);
 Schedule::command('outbound:send')->everyMinute()->withoutOverlapping(10);
 Schedule::command('outbound:prune')->daily();
 Schedule::command('partner:sync --trigger=schedule')->hourly()->withoutOverlapping(120);

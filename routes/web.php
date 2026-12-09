@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AppsController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AutomationsController;
+use App\Http\Controllers\EmailTemplatesController;
 use App\Http\Controllers\FeatureRequestsController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\ChatsController;
@@ -92,6 +94,23 @@ Route::middleware('auth')->group(function () {
         Route::post('/team', [TeamController::class, 'store'])->name('team.store');
         Route::patch('/team/{user}', [TeamController::class, 'update'])->name('team.update');
         Route::delete('/team/{user}', [TeamController::class, 'destroy'])->name('team.destroy');
+
+        // Email templates and the automations that send them when a store installs.
+        Route::get('/templates', [EmailTemplatesController::class, 'index'])->name('templates.index');
+        Route::get('/templates/new', [EmailTemplatesController::class, 'create'])->name('templates.create');
+        Route::post('/templates', [EmailTemplatesController::class, 'store'])->name('templates.store');
+        Route::get('/templates/{template}', [EmailTemplatesController::class, 'edit'])->name('templates.edit')->whereNumber('template');
+        Route::put('/templates/{template}', [EmailTemplatesController::class, 'update'])->name('templates.update')->whereNumber('template');
+        Route::delete('/templates/{template}', [EmailTemplatesController::class, 'destroy'])->name('templates.destroy')->whereNumber('template');
+        Route::post('/templates/{template}/test', [EmailTemplatesController::class, 'test'])->name('templates.test')->whereNumber('template')->middleware('throttle:10,1');
+
+        Route::get('/automations', [AutomationsController::class, 'index'])->name('automations.index');
+        Route::post('/automations', [AutomationsController::class, 'store'])->name('automations.store');
+        Route::get('/automations/{automation}', [AutomationsController::class, 'show'])->name('automations.show')->whereNumber('automation');
+        Route::put('/automations/{automation}', [AutomationsController::class, 'update'])->name('automations.update')->whereNumber('automation');
+        Route::delete('/automations/{automation}', [AutomationsController::class, 'destroy'])->name('automations.destroy')->whereNumber('automation');
+        Route::post('/automations/{automation}/steps', [AutomationsController::class, 'addStep'])->name('automations.steps.store')->whereNumber('automation');
+        Route::delete('/automations/{automation}/steps/{step}', [AutomationsController::class, 'destroyStep'])->name('automations.steps.destroy')->whereNumber(['automation', 'step']);
 
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
         Route::post('/settings/apps', [SettingsController::class, 'storeApp'])->name('settings.apps.store');

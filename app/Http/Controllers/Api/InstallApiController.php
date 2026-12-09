@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AppInstall;
 use App\Models\Shop;
+use App\Services\Automation\Automations;
 use App\Services\Outbound\ModelEvents;
 use App\Services\Outbound\Outbound;
 use App\Services\Outbound\Payloads;
@@ -76,6 +77,12 @@ class InstallApiController extends Controller
 
         if ($isNew) {
             $outbound->emit('app.installed', ['app' => Payloads::app($app), 'store' => Payloads::store($shop)], $shop);
+            // Queue the emails of any automation that is switched on (none are by default).
+            try {
+                app(Automations::class)->enroll('app.installed', $shop, $app);
+            } catch (\Throwable $e) {
+                report($e);   // never let an email problem fail the install report
+            }
         } else {
             $outbound->syncContact($shop, 'contact.updated', $app->id);
         }

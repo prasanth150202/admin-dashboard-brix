@@ -21,6 +21,8 @@
         ['stores.index', 'Stores', 'stores.*', null],
         $admin ? ['apps.index', 'Apps', 'apps.*', null] : null,
         $admin ? ['payouts.index', 'Payouts', 'payouts.*', null] : null,
+        $admin ? ['templates.index', 'Email templates', 'templates.*', null] : null,
+        $admin ? ['automations.index', 'Automations', 'automations.*', null] : null,
         $admin ? ['team.index', 'Team', 'team.*', null] : null,
         $admin ? ['settings', 'Settings', 'settings*', null] : null,
     ]));
