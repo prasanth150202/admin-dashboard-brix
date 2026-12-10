@@ -189,7 +189,7 @@ Artisan::command('outbound:prune {--days=30}', function () {
 
 Artisan::command('automations:run {--limit=100}', function () {
     $r = app(Automations::class)->runDue(max(1, (int) $this->option('limit')));
-    $this->info("Automation emails: sent {$r['sent']}, skipped {$r['skipped']}, failed {$r['failed']}.");
+    $this->info("Automation emails: sent {$r['sent']}, skipped {$r['skipped']}, failed {$r['failed']}, waiting for an email address {$r['waiting']}.");
     if ($missing = Automations::missingSettings()) {
         $this->warn('Not set up, so due emails are waiting: add '.implode(' and ', $missing).' to .env.');
     }

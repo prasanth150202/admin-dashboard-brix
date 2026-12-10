@@ -4,6 +4,7 @@ namespace App\Services\Partner;
 
 use App\Models\PartnerApp;
 use App\Models\SyncRun;
+use App\Services\Automation\Automations;
 use App\Services\Support\SetupPlanner;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -21,6 +22,7 @@ class SyncRunner
         private readonly TransactionSync $transactions,
         private readonly ShopRollup $rollup,
         private readonly SetupPlanner $setups,
+        private readonly Automations $automations,
     ) {}
 
     public function run(bool $full = false, string $trigger = 'cli'): SyncRun
@@ -57,6 +59,14 @@ class SyncRunner
             report($e);
             $planned = 0;
             $errors[] = "Setups: {$e->getMessage()}";
+        }
+
+        // Welcome emails for stores that just installed, for apps that don't report installs themselves.
+        try {
+            $this->automations->enrollRecentInstalls();
+        } catch (Throwable $e) {
+            report($e);
+            $errors[] = "Automations: {$e->getMessage()}";
         }
 
         $run->forceFill([

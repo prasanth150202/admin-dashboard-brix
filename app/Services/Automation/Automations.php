@@ -17,6 +17,9 @@ use Throwable;
  */
 class Automations
 {
+    /** How long a queued email waits for the store's email address before it is skipped. */
+    private const WAIT_FOR_EMAIL_DAYS = 3;
+
     /** Queue the steps for a store that just installed. Returns how many were queued. */
     public function enroll(string $trigger, Shop $shop, PartnerApp $app): int
     {
@@ -41,10 +44,34 @@ class Automations
         return $queued;
     }
 
-    /** Send what is due. @return array{sent:int,skipped:int,failed:int} */
+    /**
+     * Queue the emails for stores that installed in the last day, as found by the Partner API sync.
+     * This is the backstop for apps that do not report their installs. A store is queued once per
+     * step, so a store the app also reported is never emailed twice. Older installs are left alone,
+     * so switching an automation on never mails everyone who installed before.
+     */
+    public function enrollRecentInstalls(string $trigger = 'app.installed', int $hours = 24): int
+    {
+        $queued = 0;
+
+        AppInstall::query()
+            ->with(['shop', 'app'])
+            ->where('status', AppInstall::STATUS_INSTALLED)
+            ->whereNull('welcome_sent_at')
+            ->where('last_installed_at', '>=', now()->subHours($hours))
+            ->each(function (AppInstall $install) use ($trigger, &$queued) {
+                if ($install->shop && $install->app) {
+                    $queued += $this->enroll($trigger, $install->shop, $install->app);
+                }
+            });
+
+        return $queued;
+    }
+
+    /** Send what is due. @return array{sent:int,skipped:int,failed:int,waiting:int} */
     public function runDue(int $limit = 100): array
     {
-        $count = ['sent' => 0, 'skipped' => 0, 'failed' => 0];
+        $count = ['sent' => 0, 'skipped' => 0, 'failed' => 0, 'waiting' => 0];
 
         // Not set up yet: leave everything waiting rather than failing it.
         if (self::missingSettings()) {
@@ -94,6 +121,15 @@ class Automations
         }
         $email = self::recipient($shop);
         if (! $email) {
+            // The Partner API has no merchant email; the app reports it a little after install.
+            // Keep the email waiting for a few days before giving up.
+            if ($run->created_at && $run->created_at->gt(now()->subDays(self::WAIT_FOR_EMAIL_DAYS))) {
+                // A query, not $run->update(): the model still says "pending", so it would not write the status back.
+                AutomationRun::where('id', $run->id)->update(['status' => 'pending', 'run_at' => now()->addMinutes(15), 'error' => 'Waiting for the store’s email address', 'updated_at' => now()]);
+
+                return 'waiting';
+            }
+
             return $skip('No valid email for this store');
         }
 
