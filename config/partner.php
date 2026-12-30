@@ -24,6 +24,10 @@ return [
 
     'api_version' => env('SHOPIFY_PARTNER_API_VERSION', '2026-10'),
 
+    // Public App Store page listing every published app. The yearly report
+    // reads apps, launch dates and reviews from it; the Partner API has none.
+    'app_store_url' => env('PARTNER_APP_STORE_URL', 'https://apps.shopify.com/partners/softnotch-tech'),
+
     // How far back the first sync (and `partner:sync --full`) reaches.
     'backfill_from' => env('PARTNER_BACKFILL_FROM', '2020-01-01'),
 

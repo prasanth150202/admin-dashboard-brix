@@ -11,6 +11,7 @@ use App\Http\Controllers\ChecklistController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\PayoutsController;
 use App\Http\Controllers\PlanController;
+use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SetupsController;
 use App\Http\Controllers\StoresController;
@@ -80,6 +81,8 @@ Route::middleware('auth')->group(function () {
 
     // Admins only: money, the Partner API connection and the team.
     Route::middleware('can:admin')->group(function () {
+        Route::get('/reports', [ReportsController::class, 'index'])->name('reports.index');
+
         Route::get('/apps', [AppsController::class, 'index'])->name('apps.index');
         Route::get('/apps/{app}/checklist', [ChecklistController::class, 'edit'])->name('apps.checklist');
         Route::put('/apps/{app}/checklist', [ChecklistController::class, 'update'])->name('apps.checklist.update');

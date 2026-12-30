@@ -13,6 +13,7 @@
     $admin = auth()->user()->isAdmin();
     $nav = array_values(array_filter([
         $admin ? ['overview', 'Overview', 'overview', null] : null,
+        $admin ? ['reports.index', 'Reports', 'reports.*', null] : null,
         ['chats.index', 'Chats', 'chats.*', \App\Models\Ticket::where('source', 'chatbot')->where('status', 'open')->where('ai_active', false)->count()],
         ['tickets.index', 'Tickets', 'tickets.*', \App\Models\Ticket::where('status', 'open')->count()],
         ['setups.index', 'Setups', 'setups.*', \App\Models\Setup::active()->count()],

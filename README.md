@@ -27,6 +27,9 @@ plan, lifetime net, and its type:
 transactions are grouped by date into `PARTNER_PAYOUT_SCHEDULE` periods
 (`semimonthly` by default). Check them against the Partner Dashboard.
 
+**Yearly report** (`/reports`, admins only): published apps and reviews, read from the public App
+Store (`PARTNER_APP_STORE_URL`, cached 12 hours), next to active stores and installs per app.
+
 ## Support desk
 
 **Tickets** come in from four places and all land in one list:
